@@ -1,0 +1,113 @@
+"""Build a local installer from application source and explicitly selected package data."""
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+from runtime.source_checkout import engine_checkout
+
+
+HERE = Path(__file__).resolve().parent
+
+# Only deterministic physics, study, chain and native project serializer modules are distributable here.
+# The UI, model providers, internal agent prompts and experiment directories stay out of the artifact.
+RUNTIME_MODULES = {
+    "app": (
+        "__init__ agent_settings attachment_evidence attachment_files case_package commercial_license "
+        "config database license_edition native_document solver_receipt storage_paths study_api study_compat version"
+    ),
+    "app/auth": "__init__ security",
+    "app/design": "__init__ brief",
+    "app/inventory": "__init__ crystals",
+    "app/models": (
+        "__init__ agent attachment audit case_module component_model experiment_case generated_content "
+        "inventory knowledge user versioning"
+    ),
+    "app/physics": (
+        "__init__ apertures archetypes beam caustic coating_tool constants crystal_orientation cw_gain design "
+        "detector_frames focal_plane image_moments laser_dynamics laser_metrics materials measurement_data "
+        "nonlinear nonlinear_field nonlinear_power numeric_grid port_network pulse_amplifier radial_heat "
+        "raster_overlap ray_ensemble ray_overlap scalar_field spatial_network thermal_transverse_mode "
+        "thermo_resonator tmm toolkit transverse_frames"
+    ),
+    "app/schemas": "__init__",
+    "app/workbench": (
+        "__init__ assemblies authoring beam_holdout beam_predictions beam_source centroid_comparison centroid_state "
+        "chain_adapters chain_graph chain_ports chain_spatial chain_spatial_raman component_origin component_selection "
+        "contracts crystal_drive crystal_indices crystal_orientation device_laws focal_study forward_path gain_studies "
+        "grid_export grid_original image_study intensity_map laser_dynamics_studies laser_target_search layout_prefix "
+        "map_comparison measurement_sources measurement_view medium_beam mode_overlap mounted_snapshots network "
+        "nonlinear_power observation optics parameter_summary path_power profile_sampling project_outputs projects "
+        "pulse_amplifier pulse_surface_load ray_source ray_study ray_tables resonator_devices sampled_field "
+        "saved_thermal_cavity shared_media spatial_ports standard_devices station_outputs stock_references "
+        "stock_spacing studies study_inputs table_inputs thermo_laser_study transverse_registration wave_state wave_study"
+    ),
+}
+
+
+def package_files(engine_source=None):
+    checkout = engine_checkout(HERE, engine_source)
+    backend = checkout / "backend"
+    if not (backend / "app" / "version.py").is_file() or not (checkout / "LICENSE").is_file():
+        raise ValueError("A build requires a BeamWeft source checkout. Supply --engine-source PATH.")
+    files = {
+        "launch.py": HERE / "launch.py",
+        "verify.py": HERE / "verify.py",
+        "VERSION": HERE / "VERSION",
+        "skills/beamweft/SKILL.md": HERE / "skills" / "beamweft" / "SKILL.md",
+        "skills/beamweft/references/physics-boundaries.md": HERE / "skills" / "beamweft" / "references" / "physics-boundaries.md",
+        "LICENSE": checkout / "LICENSE",
+    }
+    for filename in ("beamweft.py", "profile_plot.py", "visualizer.py", "requirements.txt"):
+        files["runtime/" + filename] = HERE / "runtime" / filename
+    for folder, modules in RUNTIME_MODULES.items():
+        for module in modules.split():
+            path = backend / folder / (module + ".py")
+            if not path.is_file():
+                raise ValueError(f"Expected deterministic engine module is missing: {path}")
+            files["engine/" + path.relative_to(backend).as_posix()] = path
+    for relative in ("app/workbench/element_catalog.json", "app/physics/data/materials.json"):
+        files["engine/" + relative] = backend / relative
+    return files
+
+
+def _default_public_key():
+    for candidate in (HERE / "issuer-public.pem", HERE.parent / "docs" / "release" / "issuer-public.pem"):
+        if candidate.is_file():
+            return candidate
+    return HERE / "issuer-public.pem"
+
+
+def build_archive(output: Path, engine_source=None, public_key=None) -> Path:
+    output = Path(output).resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    checkout = engine_checkout(HERE, engine_source)
+    key = Path(public_key) if public_key else _default_public_key()
+    if not key.is_file():
+        raise ValueError("A commercial toolkit build needs a public verification key. Provide --public-key PATH.")
+    members = {"__main__.py": HERE / "install.py"}
+    members.update({"payload/" + name: path for name, path in package_files(checkout).items()})
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        edition = Path(temp) / "license_edition.py"
+        subprocess.run([sys.executable, str(checkout / "backend/scripts/license_issuer.py"), "stage",
+                        "--public-key", str(key.resolve()), "--output", str(edition)], check=True)
+        members["payload/engine/app/license_edition.py"] = edition
+        staged = Path(temp) / "installer.pyz"
+        with zipfile.ZipFile(staged, "w") as archive:
+            for name, source in sorted(members.items()):
+                item = zipfile.ZipInfo(name)  # Fixed timestamps keep identical builds byte-identical.
+                archive.writestr(item, source.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+        os.replace(staged, output)
+    return output
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--engine-source", type=Path, help="BeamWeft source checkout for the shared optical engine")
+    parser.add_argument("--public-key", type=Path, help="Publisher's Ed25519 public verification key (PEM)")
+    args = parser.parse_args()
+    print(build_archive(args.output, args.engine_source, args.public_key))

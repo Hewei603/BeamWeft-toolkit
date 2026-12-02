@@ -1,0 +1,76 @@
+{
+  "system": {
+    "mode": "single_pass",
+    "wavelength_nm": 780.0,
+    "elements": [
+      {
+        "uid": "caa9155b-b0d4-43eb-a21b-829f2e302e72",
+        "component_origin": null,
+        "medium_role": null,
+        "name": "Input to lens",
+        "kind": "space",
+        "length_mm": 25.0,
+        "n": 1,
+        "focal_mm": null,
+        "radius_mm": null,
+        "aoi_deg": 0,
+        "front_radius_mm": null,
+        "back_radius_mm": null,
+        "gradient_per_mm": 0,
+        "matrix_t": null,
+        "matrix_s": null
+      },
+      {
+        "uid": "9458c5c9-6e95-4195-b974-5bc342737d1f",
+        "component_origin": null,
+        "medium_role": null,
+        "name": "Converging lens",
+        "kind": "lens",
+        "length_mm": 0,
+        "n": 1,
+        "focal_mm": 80.0,
+        "radius_mm": null,
+        "aoi_deg": 0,
+        "front_radius_mm": null,
+        "back_radius_mm": null,
+        "gradient_per_mm": 0,
+        "matrix_t": null,
+        "matrix_s": null
+      },
+      {
+        "uid": "4ec529a9-d69b-420e-8dae-aaa3be920f6d",
+        "component_origin": null,
+        "medium_role": null,
+        "name": "Lens to detector",
+        "kind": "space",
+        "length_mm": 120.0,
+        "n": 1,
+        "focal_mm": null,
+        "radius_mm": null,
+        "aoi_deg": 0,
+        "front_radius_mm": null,
+        "back_radius_mm": null,
+        "gradient_per_mm": 0,
+        "matrix_t": null,
+        "matrix_s": null
+      }
+    ],
+    "input_radius_mm": 0.5,
+    "input_curvature_mm": null,
+    "samples_per_segment": 60,
+    "beam_quality_m2": 1
+  },
+  "network": null,
+  "single_pass_power": null,
+  "incident_paths": [],
+  "observation_planes": [],
+  "title": "Gaussian beam through a thin lens",
+  "parts": [],
+  "assemblies": [],
+  "assumptions": [
+    "Synthetic reference, not an experimental measurement.",
+    "Monochromatic paraxial fundamental Gaussian beam at a waist in air."
+  ],
+  "notes": "",
+  "component_context": {}
+}
