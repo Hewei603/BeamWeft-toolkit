@@ -6,7 +6,7 @@ const english = {
   license: 'Purchase & license', title: 'DETERMINISTIC LASER PHYSICS FOR YOUR AI AGENT.',
   lead: 'Drop specs, datasheets, spreadsheets and beam images into a folder. Your Agent orchestrates 51 deterministic solvers — from 808 nm pump to 355 nm UV receiver — exporting report-ready schematics, 2D spot heatmaps and editable .beamweft projects.',
   choose: 'Connect my Agent', seeOutput: 'Inspect 808→355 nm full-chain', loading: 'Loading release details…', retry: 'Try again',
-  statSolvers: 'Deterministic physics solvers', statTools: 'Symmetric MCP / CLI tools', statPrecision: 'vs. reZonator 2 double precision', statOffline: 'Local offline solver & licensing',
+  statSolvers: 'Deterministic physics solvers', statTools: 'Symmetric MCP / CLI tools', statPrecision: 'Double-precision analytic accuracy', statOffline: 'Local offline solver & licensing',
   hud808: 'Pump injection 20.8 W', hud1064: 'Nd:YAG Active Q-Switch Cavity', hud532: 'KTP 10 mm Extracavity SHG', hud355: 'LBO SFG · 28.18 µJ · 1810 W peak · w = 336.4 µm',
   copyAgent: 'Copy prompt for Agent', copyCommand: 'Copy command', firstRun: 'Run a real mission right after setup',
   prompt: 'Run a full-chain 808 nm pumped Nd:YAG active Q-switched 1064 nm → KTP 532 nm → LBO 355 nm system with BeamWeft. Inspect axial beam radii and 2D UV receiver spot, and export chain_overview.png plus an editable .beamweft project.',
