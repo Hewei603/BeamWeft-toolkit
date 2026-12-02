@@ -26,6 +26,7 @@ os.environ["BEAMWEFT_NO_DOTENV"] = "1"
 os.environ["DATABASE_URL"] = "sqlite://"
 
 from profile_plot import (
+    render_overview_png,
     render_chain_layout,
     render_chain_profile,
     render_intensity_2d,
@@ -392,6 +393,10 @@ def calculate(model, output=None):
         if plot:
             (folder / "profile.svg").write_text(plot, encoding="utf-8")
             artifacts["profile"] = "profile.svg"
+        overview = render_overview_png(saved["project"], result, title=project.title)
+        if overview:
+            (folder / "overview.png").write_bytes(overview)
+            artifacts["overview"] = "overview.png"
         folder.rename(destination)
 
     planes = result.get("planes", {})
@@ -614,7 +619,7 @@ def render_artifacts(source, kind="auto", theme="light", title=None, output=None
     if theme_key not in {"light", "dark"}:
         raise ValueError("Theme must be 'light' or 'dark'.")
     kind_key = str(kind or "auto").strip().lower()
-    valid_kinds = {"auto", "layout", "profile", "scan", "study_chart", "intensity_2d", "chain_layout", "chain_profile"}
+    valid_kinds = {"auto", "layout", "profile", "overview", "scan", "study_chart", "intensity_2d", "chain_layout", "chain_profile"}
     if kind_key not in valid_kinds:
         raise ValueError(f"Unknown render kind '{kind}'. Choose one of: {sorted(valid_kinds)}")
 
@@ -665,6 +670,11 @@ def render_artifacts(source, kind="auto", theme="light", title=None, output=None
             if svg_txt:
                 (out_dir / "profile.svg").write_text(svg_txt, encoding="utf-8")
                 written["profile"] = str(out_dir / "profile.svg")
+        if kind_key in {"auto", "overview"}:
+            png = render_overview_png(model, result, theme=theme_key, title=title or model.get("title"))
+            if png:
+                (out_dir / "overview.png").write_bytes(png)
+                written["overview"] = str(out_dir / "overview.png")
 
     if scan and result and kind_key in {"auto", "scan"}:
         svg_txt = render_scan_2d(scan, result, theme=theme_key, title=title) if "maps" in result else render_scan_1d(scan, result, theme=theme_key, title=title)
@@ -776,7 +786,7 @@ def serve():
     @server.tool()
     def beamweft_render(source: str, kind: str = "auto", theme: str = "light",
                         title: str | None = None, output: str | None = None) -> dict:
-        """Render or re-render publication SVG/PNG figures (layout, profile, scan, study_chart, intensity_2d, chain_layout, chain_profile) from any saved run directory or JSON artifact in light or dark theme."""
+        """Render or re-render publication SVG/PNG figures (layout, profile, overview = report-ready PNG of layout + zoomed w(z), scan, study_chart, intensity_2d, chain_layout, chain_profile) from any saved run directory or JSON artifact in light or dark theme."""
         return render_artifacts(source, kind, theme, title, output)
 
     server.run(transport="stdio")
@@ -836,7 +846,7 @@ def main():
     ch.add_argument("--output", type=Path)
     rn = commands.add_parser("render", help="Render SVG/PNG optical figures from a saved run directory or JSON artifact")
     rn.add_argument("source", type=Path)
-    rn.add_argument("--kind", default="auto", choices=("auto", "layout", "profile", "scan", "study_chart", "intensity_2d", "chain_layout", "chain_profile"))
+    rn.add_argument("--kind", default="auto", choices=("auto", "layout", "profile", "overview", "scan", "study_chart", "intensity_2d", "chain_layout", "chain_profile"))
     rn.add_argument("--theme", default="light", choices=("light", "dark"))
     rn.add_argument("--title", default=None)
     rn.add_argument("--output", type=Path)

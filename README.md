@@ -41,11 +41,11 @@
 | `beamweft_catalog` | `catalog [--category C] [--query Q]` | 浏览或按分类/关键词检索全部 **51 项确定性物理求解器** |
 | `beamweft_schema` | `schema <target>` | 按需拉取任意求解器或 `optical_project` / `optical_scan_1d` / `optical_scan_2d` / `system_chain` 的精确 JSON Schema |
 | `beamweft_materials` | `materials [name] [--wavelength NM]` | 列出内置 Sellmeier/Cauchy 色散材料，或计算指定波长下的复折射率 `n`/`k`、有效波段与文献出处 |
-| `beamweft_run` | `run <model.json\|-> [--output DIR]` | 求解单程 / 驻波腔 / 环形腔工程（支持入射路径、观察面、端口网络）；自动导出 `layout.svg`（实体光路总图）、`profile.svg`（T/S 半径曲线）与 `project.beamweft` |
+| `beamweft_run` | `run <model.json\|-> [--output DIR]` | 求解单程 / 驻波腔 / 环形腔工程（支持入射路径、观察面、端口网络）；自动导出 `layout.svg`（实体光路总图）、`profile.svg`（T/S 半径曲线）、`overview.png`（双栏出版级综合总图，安装可选 `matplotlib` 时生成）与 `project.beamweft` |
 | `beamweft_scan` | `scan <scan.json\|-> [--mode 1d\|2d]` | 1D 或 2D 近轴参数扫参；自动导出 `scan.svg`（1D 稳定区 `\|m\|<1` + 光斑双子图，或 2D T&S 稳定窗口热图） |
 | `beamweft_study` | `study <method> <inputs.json\|-> [--file K=P]` | 直调全部 51 项确定性物理求解器；自动导出 `chart.svg`（1D 曲线）、`intensity.svg` / `intensity.png`（二维光场热图）与 `project.beamweft` |
 | `beamweft_chain` | `chain <graph.json\|-> [--output DIR]` | 执行多段全链路 `SystemChain`（`LayoutNode` + `StudyNode` + `ChainEdge` + `PhysicalLink` + 2D 空间快照）；自动导出 `chain_layout.svg`、`chain_profile.svg`、`receiver-*.svg`/`.png` 与 `project.beamweft` |
-| `beamweft_render` | `render <dir\|json> [--kind K] [--theme light\|dark]` | 对任意已保存的运行目录或 JSON 产物重新渲染出版级 SVG/PNG，支持切换 `light`（论文/报告）与 `dark`（工作台/PPT）双主题及自定义标题 |
+| `beamweft_render` | `render <dir\|json> [--kind K] [--theme light\|dark]` | 对任意已保存的运行目录或 JSON 产物重新渲染出版级 SVG/PNG（含 `overview` 综合总图），支持切换 `light`（论文/报告）与 `dark`（工作台/PPT）双主题及自定义标题 |
 | `beamweft_example` | `example [--output DIR]` | 运行内置高斯薄透镜基准校验并导出示例图件 |
 | `beamweft_license_status` | `license status` | 查看本机授权状态与 `BW1-` 设备码（购买前与离线均可用） |
 

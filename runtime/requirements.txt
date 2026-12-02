@@ -11,3 +11,4 @@ openpyxl>=3.1,<4
 httpx>=0.27,<1
 mcp>=1.14,<2
 cryptography>=44,<49
+matplotlib>=3.8,<4  # optional: report-ready overview.png (SVGs need only numpy+Pillow)

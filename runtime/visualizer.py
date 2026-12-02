@@ -9,6 +9,9 @@ Generates clean, self-contained vector SVGs and lossless 2D false-color PNGs:
   - 1D study charts (SHG/SFG/Raman, coatings, heat, caustics, waveforms)
   - 2D transverse intensity heatmaps (embedded PNG + vector axes/colorbar/2-sigma ellipse + raw PNG)
   - Multi-section SystemChain overview and multi-wavelength axial beam profiles
+  - v2: piecewise-compressed legible layouts, collision-free labels, dimension lines,
+    auto-zoomed w(z) with z/w callouts + diameter axis, CJK fonts, and an optional
+    matplotlib report-ready overview.png (layout + enlarged w(z)).
 """
 from __future__ import annotations
 
@@ -50,6 +53,12 @@ SPECTRAL_STOPS_LIGHT = (
     (640.0, (214, 58, 52)),
     (780.0, (196, 38, 54)),
 )
+
+# Near-IR pseudo-colours (invisible light): 808 pump -> magenta, 1064 -> amber, 1550 -> rust, mid-IR -> stone
+IR_STOPS_LIGHT = ((780.0, (196, 38, 54)), (830.0, (190, 24, 120)), (950.0, (200, 70, 40)),
+                  (1064.0, (217, 119, 6)), (1550.0, (154, 52, 18)), (5000.0, (87, 83, 78)))
+IR_STOPS_DARK = ((780.0, (242, 113, 121)), (830.0, (244, 114, 182)), (950.0, (251, 146, 60)),
+                 (1064.0, (251, 191, 36)), (1550.0, (253, 186, 116)), (5000.0, (214, 211, 209)))
 
 PALETTE_LIGHT = ("#007359", "#7c4aa6", "#c25e00", "#1e66b0", "#b8336a", "#4d7c0f")
 PALETTE_DARK = ("#4dd4bd", "#c099e8", "#f3b16e", "#6bb3f8", "#f48fb1", "#a3e635")
@@ -125,8 +134,12 @@ def theme_tokens(theme: str = "light") -> dict[str, str]:
 def wavelength_color(wavelength_nm: float | None, *, theme: str = "light") -> str:
     if wavelength_nm is None or not isinstance(wavelength_nm, (int, float)) or not math.isfinite(wavelength_nm) or wavelength_nm <= 0:
         return "#94a3b8" if theme == "dark" else "#64748b"
-    stops = SPECTRAL_STOPS if theme == "dark" else SPECTRAL_STOPS_LIGHT
-    nm = max(380.0, min(780.0, float(wavelength_nm)))
+    if float(wavelength_nm) > 780.0:
+        stops = IR_STOPS_DARK if theme == "dark" else IR_STOPS_LIGHT
+        nm = min(float(wavelength_nm), stops[-1][0])
+    else:
+        stops = SPECTRAL_STOPS if theme == "dark" else SPECTRAL_STOPS_LIGHT
+        nm = max(380.0, min(780.0, float(wavelength_nm)))
     hi = next((i for i, (wl, _) in enumerate(stops) if wl >= nm), len(stops) - 1)
     lo = max(0, hi - 1)
     wl_l, rgb_l = stops[lo]
@@ -305,160 +318,462 @@ def _beam_ribbon_segments(points: list[tuple[float, float]], breaks: set[int]) -
     return segs
 
 
-def render_optical_layout(project: dict, analysis: dict, *, theme: str = "light", title: str | None = None) -> str | None:
-    """Render an unfolded optical bench schematic with physical element glyphs and beam envelopes."""
-    system = project.get("system") or {}
+# =============================================================================
+# Shared helpers for the v2 layout / profile / overview renderers
+# =============================================================================
+FONT_STACK = "'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Source Han Sans SC','Segoe UI',system-ui,sans-serif"
+
+_I18N = {
+    "zh": {
+        "single_pass": "单程光路", "standing_wave": "驻波谐振腔", "ring": "环形腔",
+        "stable": "稳定 (T/S)", "unstable": "不稳定", "pending": "待定",
+        "flat": "平面", "waist": "束腰", "aperture": "光阑",
+        "axis_note": "轴向为分段压缩示意，实际间距以尺寸标注为准；横向光束半径已放大",
+        "radius": "光束 1/e² 半径 w", "diameter": "直径 2w", "z_axis": "展开轴向位置 z (mm)",
+        "profile": "光束半径分布 w(z)", "tangential": "切向 T", "sagittal": "弧矢 S",
+        "ts_equal": "T = S（无像散）", "beam": "1/e² 光束包络", "core": "90% 强度核心",
+        "medium": "介质", "output": "输出端",
+    },
+    "en": {
+        "single_pass": "Single pass", "standing_wave": "Standing-wave cavity", "ring": "Ring cavity",
+        "stable": "Stable (T/S)", "unstable": "Unstable", "pending": "Pending",
+        "flat": "Flat", "waist": "Waist", "aperture": "Aperture",
+        "axis_note": "Axial scale compressed piecewise; dimension labels give true spacing; beam radius magnified",
+        "radius": "1/e² beam radius w", "diameter": "Diameter 2w", "z_axis": "Unfolded axial position z (mm)",
+        "profile": "Beam radius w(z)", "tangential": "Tangential T", "sagittal": "Sagittal S",
+        "ts_equal": "T = S (no astigmatism)", "beam": "1/e² envelope", "core": "90% intensity core",
+        "medium": "Medium", "output": "Output",
+    },
+}
+
+CORE90 = math.sqrt(-math.log(0.9) / 2.0)  # radius containing the 90%-of-peak intensity core, relative to w
+
+
+def _t(lang: str, key: str) -> str:
+    return _I18N.get(lang if lang in _I18N else "zh", _I18N["zh"]).get(key, key)
+
+
+def _text_width(text: str, font_size: float) -> float:
+    """Rough rendered width estimate (px) that treats CJK glyphs as full-width."""
+    units = 0.0
+    for ch in str(text):
+        units += 1.0 if ord(ch) > 0x2E80 else (0.36 if ch in " .,:;|il1()[]" else 0.58)
+    return units * font_size
+
+
+def _display_name(el: dict, limit: int = 20) -> str:
+    name = str(el.get("name") or el.get("kind") or "").replace("_", " ").strip()
+    return name if len(name) <= limit else name[: limit - 1] + "…"
+
+
+def _is_medium(el: dict) -> bool:
+    kind = el.get("kind")
+    if kind in {"thick_lens", "grin"}:
+        return True
+    if kind != "space":
+        return False
+    n = el.get("n")
+    try:
+        return (n is not None and float(n) > 1.0005) or bool(el.get("medium_role"))
+    except (TypeError, ValueError):
+        return bool(el.get("medium_role"))
+
+
+def _element_spec(el: dict, lang: str) -> str:
+    kind = el.get("kind", "")
+    length = float(el.get("length_mm") or 0.0)
+    if kind == "mirror":
+        R = el.get("radius_mm")
+        spec = _t(lang, "flat") if R is None else f"R={float(R):g} mm"
+        aoi = float(el.get("aoi_deg") or 0.0)
+        return spec + (f" @{aoi:g}°" if aoi else "")
+    if kind == "lens":
+        f = el.get("focal_mm")
+        return f"f={float(f):g} mm" if f is not None else "lens"
+    if kind == "thick_lens":
+        n = el.get("n")
+        return (f"n={float(n):.4g} · " if n else "") + f"{length:g} mm"
+    if kind == "grin":
+        return f"GRIN g={float(el.get('gradient_per_mm') or 0):.3g} · {length:g} mm"
+    if kind == "space":
+        n = el.get("n")
+        return (f"n={float(n):.4g} · " if n else "") + f"{length:g} mm"
+    return "ABCD"
+
+
+def _radius_unit(r_max_mm: float) -> tuple[float, str]:
+    return (1000.0, "µm") if r_max_mm < 2.0 else (1.0, "mm")
+
+
+def _nice_ticks(lo: float, hi: float, target: int = 6) -> list[float]:
+    if not (math.isfinite(lo) and math.isfinite(hi)) or hi <= lo:
+        return [lo]
+    raw = (hi - lo) / max(1, target)
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+    start = math.ceil(lo / step - 1e-9) * step
+    ticks, v = [], start
+    while v <= hi + 1e-9 * step:
+        ticks.append(round(v, 10))
+        v += step
+    return ticks
+
+
+def _visual_breakpoints(placed: list[tuple[dict, float, float]], z_min: float, z_max: float, total_px: float,
+                        medium_px: float = 46.0, space_px: float = 30.0) -> tuple[np.ndarray, np.ndarray, bool]:
+    """Piecewise axial map z -> x giving every finite element a legible minimum width.
+
+    Long air gaps stay proportional among themselves while short crystals, lenses and
+    gaps are expanded, so thin parts never collapse into overlapping glyphs. Returns
+    (z_breaks, x_breaks, compressed_flag)."""
+    segs: list[tuple[float, float, float]] = []
+    first = min((za for _, za, _ in placed), default=z_min)
+    last = max((zb for _, _, zb in placed), default=z_max)
+    if z_min < first - 1e-9:
+        segs.append((z_min, first, 22.0))
+    for el, za, zb in placed:
+        if zb - za > 1e-12:
+            segs.append((za, zb, medium_px if _is_medium(el) else space_px))
+    if z_max > last + 1e-9:
+        segs.append((last, z_max, 22.0))
+    total = z_max - z_min
+    if not segs or total <= 0:
+        return np.array([z_min, z_max]), np.array([0.0, total_px]), False
+    lengths = np.array([b - a for a, b, _ in segs])
+    mins = np.array([m for _, _, m in segs])
+    if mins.sum() >= total_px:
+        mins = mins * (0.92 * total_px / mins.sum())
+    px = np.maximum(mins, lengths / total * total_px)
+    for _ in range(12):
+        free = px > mins + 1e-9
+        fixed = px[~free].sum()
+        prop = lengths[free].sum()
+        if not free.any() or prop <= 0:
+            break
+        new_free = np.maximum(mins[free], lengths[free] / prop * (total_px - fixed))
+        px[free] = new_free
+        if abs(px.sum() - total_px) < 0.25:
+            break
+    px *= total_px / px.sum()
+    z_breaks = np.concatenate([[segs[0][0]], [b for _, b, _ in segs]])
+    x_breaks = np.concatenate([[0.0], np.cumsum(px)])
+    linear = lengths / total * total_px
+    compressed = bool(np.any(np.abs(px - linear) > 0.15 * np.maximum(linear, 1.0)))
+    return z_breaks, x_breaks, compressed
+
+
+def _place_levels(items: list[tuple[float, float]], levels: int, gap: float = 6.0) -> list[int]:
+    """Greedy interval packing: items are (center_x, width); returns a level per item."""
+    occupied: list[list[tuple[float, float]]] = [[] for _ in range(levels)]
+    out = []
+    for cx, w in items:
+        a, b = cx - w / 2.0 - gap, cx + w / 2.0 + gap
+        chosen = levels - 1
+        for lv in range(levels):
+            if all(b <= oa or a >= ob for oa, ob in occupied[lv]):
+                chosen = lv
+                break
+        occupied[chosen].append((a, b))
+        out.append(chosen)
+    return out
+
+
+def _layout_model(project: dict, analysis: dict) -> dict | None:
+    system = project.get("system") or analysis.get("system") or {}
     elements = system.get("elements") or []
     if not elements:
         return None
-    tk = theme_tokens(theme)
     mode = analysis.get("mode") or system.get("mode") or "single_pass"
-    wl_nm = analysis.get("wavelength_nm") or system.get("wavelength_nm")
-    is_cavity = mode in {"standing_wave", "ring"}
-
-    placed = _element_positions(elements)
-    z_min = 0.0
-    z_max = max((end for _, _, end in placed), default=1.0)
-
-    # Collect primary beam samples and any incident path profiles
     planes = analysis.get("planes") or {}
     t_plane = planes.get("tangential") or {}
     s_plane = planes.get("sagittal") or {}
-    t_pts = [(float(p["z_mm"]), float(p["radius_mm"])) for p in (t_plane.get("samples") or []) if "radius_mm" in p]
-    s_pts = [(float(p["z_mm"]), float(p["radius_mm"])) for p in (s_plane.get("samples") or []) if "radius_mm" in p]
-    t_breaks = set(t_plane.get("profile_breaks") or [])
-    s_breaks = set(s_plane.get("profile_breaks") or [])
-
-    incident_curves = []
+    t_pts = [(float(p["z_mm"]), float(p["radius_mm"])) for p in (t_plane.get("samples") or []) if p.get("radius_mm") is not None]
+    s_pts = [(float(p["z_mm"]), float(p["radius_mm"])) for p in (s_plane.get("samples") or []) if p.get("radius_mm") is not None]
+    placed = _element_positions(elements)
+    z_min = 0.0
+    z_max = max((zb for _, _, zb in placed), default=1.0)
+    incident = []
     inc_by_uid = {p.get("uid"): p for p in (project.get("incident_paths") or [])}
     for path in (analysis.get("sections") or {}).get("paths") or []:
         prof = ((path.get("axes") or {}).get("tangential") or {}).get("profile") or []
         pts = [(float(z), float(r)) for z, r in prof if isinstance(z, (int, float)) and isinstance(r, (int, float))]
         if len(pts) >= 2:
             inc = inc_by_uid.get(path.get("uid"), {})
-            inc_wl = inc.get("wavelength_nm")
-            incident_curves.append((inc.get("name") or path.get("uid"), inc_wl, pts))
+            incident.append((inc.get("name") or path.get("uid") or "path", inc.get("wavelength_nm"), pts))
             z_min = min(z_min, min(z for z, _ in pts))
             z_max = max(z_max, max(z for z, _ in pts))
-
     if z_max <= z_min:
         z_max = z_min + 1.0
-    all_r = [r for _, r in t_pts] + [r for _, r in s_pts] + [r for _, _, pts in incident_curves for _, r in pts]
+    all_r = [r for _, r in t_pts + s_pts] + [r for _, _, pts in incident for _, r in pts]
     r_max = max(all_r) if all_r else 1.0
-    if r_max <= 0:
-        r_max = 1.0
+    r_beam = max([r for _, r in t_pts + s_pts] or [1.0])
+    ap_r = 0.0
+    for el in elements:
+        ap = el.get("clear_aperture")
+        if isinstance(ap, dict) and ap.get("width_mm"):
+            a = 0.5 * float(ap["width_mm"])
+            if a <= 2.5 * r_beam:  # only openings that can actually clip/shape the beam set the drawing scale
+                ap_r = max(ap_r, a)
+    r_ref = max(r_max if r_max > 0 else 1.0, 0.78 * ap_r)
+    s_distinct = bool(s_pts) and (len(s_pts) != len(t_pts) or any(abs(a[1] - b[1]) > 1e-9 * max(1.0, a[1]) for a, b in zip(t_pts, s_pts)))
+    return {
+        "elements": elements, "placed": placed, "mode": mode,
+        "is_cavity": mode in {"standing_wave", "ring"},
+        "wl": analysis.get("wavelength_nm") or system.get("wavelength_nm"),
+        "t_plane": t_plane, "s_plane": s_plane, "t_pts": t_pts, "s_pts": s_pts,
+        "t_breaks": set(t_plane.get("profile_breaks") or []), "s_breaks": set(s_plane.get("profile_breaks") or []),
+        "s_distinct": s_distinct, "incident": incident,
+        "z_min": z_min, "z_max": z_max, "r_max": r_max if r_max > 0 else 1.0,
+        "r_ref": r_ref,  # keeps beam-limiting apertures inside the drawing; ignores substrate-size openings
+        "stable": analysis.get("stable_both_planes"), "status": analysis.get("status", "completed"),
+    }
 
-    W, H = 980, 440
-    left, right, top, bot = 76, 940, 108, 336
-    plot_w = right - left
-    cy = 0.5 * (top + bot)
-    half_h = 0.5 * (bot - top)
-    beam_scale = half_h * 0.72 / r_max
+
+def _summary_line(model: dict, lang: str) -> str:
+    parts = [_t(lang, model["mode"])]
+    if model["wl"]:
+        parts.append(f"λ = {float(model['wl']):g} nm")
+    if model["is_cavity"]:
+        st = model["stable"]
+        parts.append(_t(lang, "stable") if st else (_t(lang, "unstable") if st is False else _t(lang, "pending")))
+        m = model["t_plane"].get("m")
+        if isinstance(m, (int, float)) and math.isfinite(m):
+            parts.append(f"m = {m:.4f}")
+            if model["mode"] == "standing_wave":
+                parts.append(f"g1·g2 = {(m + 1.0) / 2.0:.4f}")
+    return " · ".join(parts)
+
+
+def _profile_markers(model: dict, analysis: dict, max_markers: int = 12) -> list[dict]:
+    """Element-exit radii (deduplicated by z) + waists + fill-in samples for readable w(z) callouts."""
+    t_plane = model["t_plane"]
+    pts = model["t_pts"]
+    if not pts:
+        return []
+    zs = np.array([z for z, _ in pts])
+    rs = np.array([r for _, r in pts])
+    markers: dict[float, dict] = {}
+    entries = t_plane.get("elements") or []
+    if entries and entries[0].get("z_mm") is not None:
+        z0 = float(entries[0]["z_mm"])
+        markers[round(z0, 6)] = {"z": z0, "r": float(entries[0].get("radius_mm") or np.interp(z0, zs, rs)),
+                                 "name": entries[0].get("name"), "kind": "start"}
+    for e in entries:
+        if e.get("z_mm") is None or e.get("radius_mm") is None:
+            continue
+        key = round(float(e["z_mm"]), 6)
+        markers[key] = {"z": float(e["z_mm"]), "r": float(e["radius_mm"]), "name": e.get("name"), "kind": "element"}
+    for w in t_plane.get("waists") or []:
+        if w.get("z_mm") is None or w.get("radius_mm") is None:
+            continue
+        key = round(float(w["z_mm"]), 6)
+        markers[key] = {"z": float(w["z_mm"]), "r": float(w["radius_mm"]), "name": w.get("segment"), "kind": "waist"}
+    span = zs.max() - zs.min()
+    if len(markers) < 6 and span > 0:
+        for frac in np.linspace(0.0, 1.0, 7)[1:-1]:
+            z = zs.min() + frac * span
+            if all(abs(z - m["z"]) > 0.06 * span for m in markers.values()):
+                markers[round(z, 6)] = {"z": z, "r": float(np.interp(z, zs, rs)), "name": None, "kind": "sample"}
+    out = sorted(markers.values(), key=lambda m: m["z"])
+    rank = {"waist": 0, "start": 1, "element": 2, "sample": 3}
+    merged: list[dict] = []
+    for m in out:
+        if merged and span > 0 and abs(m["z"] - merged[-1]["z"]) < 0.035 * span \
+                and abs(m["r"] - merged[-1]["r"]) <= 0.002 * max(abs(m["r"]), 1e-12):
+            if rank.get(m["kind"], 3) < rank.get(merged[-1]["kind"], 3):
+                merged[-1] = m
+            continue
+        merged.append(m)
+    out = merged
+    if len(out) > max_markers:
+        keep = {0, len(out) - 1} | {i for i, m in enumerate(out) if m["kind"] == "waist"}
+        step = max(1, len(out) // max_markers)
+        keep |= set(range(0, len(out), step))
+        out = [m for i, m in enumerate(out) if i in keep][:max_markers]
+    return out
+
+
+# =============================================================================
+# 1. Entity Optical Bench Layout Schematic (layout.svg) — v2
+# =============================================================================
+def _glyph_v2(svg: list[str], el: dict, idx: int, n_el: int, x0: float, x1: float, cy: float, half_h: float,
+              tk: dict, beam_scale: float, lang: str) -> tuple[float, str | None]:
+    """Draw one element glyph; returns (glyph_top_y, optional aperture caption)."""
+    kind = el.get("kind", "")
+    cx = 0.5 * (x0 + x1)
+    h = half_h * 0.86
+    ap_caption = None
+    top_y = cy - h
+    if kind == "space":
+        if _is_medium(el) and x1 - x0 > 0:
+            mh = h * 0.80
+            svg.append(f'<rect x="{x0:.2f}" y="{cy - mh:.2f}" width="{x1 - x0:.2f}" height="{2 * mh:.2f}" rx="4" '
+                       f'fill="{tk["crystal_fill"]}" fill-opacity="0.75" stroke="{tk["crystal_stroke"]}" stroke-width="1.7"/>')
+            top_y = cy - mh
+        else:
+            top_y = None
+    elif kind == "mirror":
+        R = el.get("radius_mm")
+        sag = 0.0 if R is None else (12.0 if float(R) > 0 else -12.0)
+        if idx == 0 and n_el > 1:
+            sag = -sag  # first end mirror faces +z
+        if abs(sag) < 0.1:
+            svg.append(f'<line x1="{x0:.2f}" y1="{cy - h:.2f}" x2="{x0:.2f}" y2="{cy + h:.2f}" stroke="{tk["mirror"]}" stroke-width="3.6" stroke-linecap="round"/>')
+            back = 1 if idx == 0 else (-1 if idx == n_el - 1 else 1)
+            for k in range(-4, 5):
+                yk = cy + k * (h / 5.0)
+                svg.append(f'<line x1="{x0 - back * 2:.2f}" y1="{yk:.2f}" x2="{x0 - back * 8:.2f}" y2="{yk - 5:.2f}" stroke="{tk["mirror_back"]}" stroke-width="1"/>')
+        else:
+            e = x0 - sag * 0.35
+            svg.append(f'<path d="M {e:.2f} {cy - h:.2f} Q {x0 + sag:.2f} {cy:.2f} {e:.2f} {cy + h:.2f}" fill="none" stroke="{tk["mirror"]}" stroke-width="3.6" stroke-linecap="round"/>')
+            off = 4.0 if sag > 0 else -4.0
+            svg.append(f'<path d="M {e + off:.2f} {cy - h:.2f} Q {x0 + sag + off:.2f} {cy:.2f} {e + off:.2f} {cy + h:.2f}" fill="none" stroke="{tk["mirror_back"]}" stroke-width="1.2" stroke-dasharray="3 3"/>')
+    elif kind == "lens":
+        f = el.get("focal_mm")
+        if f is None or float(f) >= 0:
+            svg.append(f'<path d="M {x0:.2f} {cy - h:.2f} Q {x0 + 11:.2f} {cy:.2f} {x0:.2f} {cy + h:.2f} Q {x0 - 11:.2f} {cy:.2f} {x0:.2f} {cy - h:.2f} Z" '
+                       f'fill="{tk["lens"]}" fill-opacity="0.24" stroke="{tk["lens"]}" stroke-width="2"/>')
+        else:
+            svg.append(f'<path d="M {x0 - 7:.2f} {cy - h:.2f} L {x0 + 7:.2f} {cy - h:.2f} Q {x0 + 1:.2f} {cy:.2f} {x0 + 7:.2f} {cy + h:.2f} '
+                       f'L {x0 - 7:.2f} {cy + h:.2f} Q {x0 - 1:.2f} {cy:.2f} {x0 - 7:.2f} {cy - h:.2f} Z" '
+                       f'fill="{tk["lens"]}" fill-opacity="0.24" stroke="{tk["lens"]}" stroke-width="2"/>')
+    elif kind == "thick_lens":
+        w = max(x1 - x0, 12.0)
+        rx0, rx1 = cx - w / 2.0, cx + w / 2.0
+        r1, r2 = el.get("front_radius_mm"), el.get("back_radius_mm")
+        s1 = 0.0 if r1 is None else (-9.0 if float(r1) > 0 else 9.0)
+        s2 = 0.0 if r2 is None else (-9.0 if float(r2) > 0 else 9.0)
+        hh = h * 0.82
+        svg.append(f'<path d="M {rx0:.2f} {cy - hh:.2f} Q {rx0 + s1:.2f} {cy:.2f} {rx0:.2f} {cy + hh:.2f} '
+                   f'L {rx1:.2f} {cy + hh:.2f} Q {rx1 + s2:.2f} {cy:.2f} {rx1:.2f} {cy - hh:.2f} Z" '
+                   f'fill="{tk["lens"]}" fill-opacity="0.30" stroke="{tk["lens"]}" stroke-width="1.8"/>')
+        top_y = cy - hh
+    elif kind == "grin":
+        hh = h * 0.78
+        svg.append(f'<rect x="{x0:.2f}" y="{cy - hh:.2f}" width="{max(x1 - x0, 10):.2f}" height="{2 * hh:.2f}" rx="3" '
+                   f'fill="{tk["grin_fill"]}" fill-opacity="0.75" stroke="{tk["grin_stroke"]}" stroke-width="1.7"/>')
+        top_y = cy - hh
+    else:
+        hh = h * 0.7
+        w = max(x1 - x0, 10.0)
+        svg.append(f'<rect x="{cx - w / 2:.2f}" y="{cy - hh:.2f}" width="{w:.2f}" height="{2 * hh:.2f}" rx="2" '
+                   f'fill="{tk["badge_bg"]}" stroke="{tk["axis"]}" stroke-width="1.4" stroke-dasharray="4 2"/>')
+        top_y = cy - hh
+    ap = el.get("clear_aperture")
+    if isinstance(ap, dict) and ap.get("width_mm"):
+        gap = max(6.0, 0.5 * float(ap["width_mm"]) * beam_scale)
+        top, bot = cy - half_h * 0.98, cy + half_h * 0.98
+        if gap < half_h * 0.92:
+            for ya, yb in ((top, cy - gap), (cy + gap, bot)):
+                svg.append(f'<rect x="{x0 - 2.5:.2f}" y="{min(ya, yb):.2f}" width="5" height="{abs(yb - ya):.2f}" fill="{tk["aperture"]}"/>')
+            ap_caption = f'{_t(lang, "aperture")} Ø{float(ap["width_mm"]):g} mm'
+    return (top_y if top_y is not None else cy - h), ap_caption
+
+
+def render_optical_layout(project: dict, analysis: dict, *, theme: str = "light", title: str | None = None,
+                          lang: str = "zh") -> str | None:
+    """Render an unfolded optical bench schematic with legible (piecewise-compressed) axial spacing,
+    collision-free labels, true-scale aperture openings, dimension lines and µm beam callouts."""
+    model = _layout_model(project, analysis)
+    if model is None:
+        return None
+    tk = theme_tokens(theme)
+    placed, n_el = model["placed"], len(model["placed"])
+    W, H = 1180, 500
+    left, right = 74, W - 54
+    cy, half_h = 262.0, 74.0
+    zb, xb, compressed = _visual_breakpoints(placed, model["z_min"], model["z_max"], right - left)
 
     def xz(z: float) -> float:
-        return left + plot_w * (z - z_min) / (z_max - z_min)
+        return left + float(np.interp(z, zb, xb))
 
-    def y_pos(r: float) -> float:
-        return cy - r * beam_scale
-
-    def y_neg(r: float) -> float:
-        return cy + r * beam_scale
-
-    heading = title or project.get("title") or "BeamWeft Optical Layout"
-    beam_col = tk["cavity"] if is_cavity else wavelength_color(wl_nm, theme=theme)
+    r_max = model["r_max"]
+    beam_scale = half_h * 0.66 / model["r_ref"]
+    unit_k, unit = _radius_unit(r_max)
+    beam_col = wavelength_color(model["wl"], theme=theme)
     s_col = "#c084fc" if theme == "dark" else "#7c3aed"
-    if not is_cavity and wl_nm:
-        s_col = beam_col
-
-    mode_label = {"single_pass": "Single-Pass", "standing_wave": "Standing-Wave Cavity", "ring": "Ring Cavity"}.get(mode, mode)
-    wl_badge = f"{wl_nm:g} nm" if wl_nm else "—"
-    if is_cavity:
-        stable = analysis.get("stable_both_planes")
-        stab_txt = "Stable (T & S)" if stable else ("Unstable" if stable is False else "Pending")
-    else:
-        stab_txt = analysis.get("status", "completed")
+    heading = title or project.get("title") or "BeamWeft Optical Layout"
 
     svg = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img" '
-        f'aria-labelledby="title desc" font-family="system-ui, -apple-system, Segoe UI, sans-serif">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img" aria-labelledby="title desc" font-family="{FONT_STACK}">',
         f'<title id="title">{escape(heading)}</title>',
-        f'<desc id="desc">{escape(mode_label)} optical layout and beam envelope ({escape(wl_badge)}).</desc>',
-        f'<rect width="{W}" height="{H}" rx="12" fill="{tk["bg"]}"/>',
-        f'<rect x="16" y="64" width="{W - 32}" height="{H - 116}" rx="10" fill="{tk["panel"]}" stroke="{tk["border"]}"/>',
-        # Header
-        f'<text x="28" y="34" font-size="18" font-weight="700" fill="{tk["text"]}">{escape(heading[:58])}</text>',
-        f'<text x="28" y="53" font-size="12" fill="{tk["muted"]}">{escape(mode_label)} · λ = {escape(wl_badge)} · {escape(stab_txt)} · Scale ±{r_max:.4g} mm</text>',
+        f'<desc id="desc">{escape(_summary_line(model, lang))}</desc>',
+        f'<rect width="{W}" height="{H}" rx="14" fill="{tk["bg"]}"/>',
+        f'<rect x="16" y="66" width="{W - 32}" height="{H - 112}" rx="10" fill="{tk["panel"]}" stroke="{tk["border"]}"/>',
+        f'<text x="28" y="34" font-size="19" font-weight="700" fill="{tk["text"]}">{escape(heading[:70])}</text>',
+        f'<text x="28" y="55" font-size="12.5" fill="{tk["muted"]}">{escape(_summary_line(model, lang))}</text>',
     ]
+    # Legend
+    lx = W - 420
+    svg.append(f'<rect x="{lx}" y="18" width="396" height="36" rx="7" fill="{tk["badge_bg"]}" stroke="{tk["border"]}"/>')
+    svg.append(f'<rect x="{lx + 12}" y="29" width="24" height="14" rx="2" fill="{beam_col}" fill-opacity="0.30" stroke="{beam_col}"/>')
+    svg.append(f'<text x="{lx + 42}" y="40" font-size="11.5" fill="{tk["text"]}">{escape(_t(lang, "beam"))}</text>')
+    svg.append(f'<rect x="{lx + 150}" y="32" width="24" height="8" rx="2" fill="{beam_col}" fill-opacity="0.65"/>')
+    svg.append(f'<text x="{lx + 180}" y="40" font-size="11.5" fill="{tk["text"]}">{escape(_t(lang, "core"))}</text>')
+    svg.append(f'<circle cx="{lx + 300}" cy="36" r="4" fill="{tk["waist"]}"/>')
+    svg.append(f'<text x="{lx + 310}" y="40" font-size="11.5" fill="{tk["text"]}">{escape(_t(lang, "waist"))}</text>')
+    if model["s_distinct"]:
+        svg.append(f'<line x1="{lx + 346}" y1="36" x2="{lx + 366}" y2="36" stroke="{s_col}" stroke-width="2" stroke-dasharray="5 3"/>')
+        svg.append(f'<text x="{lx + 370}" y="40" font-size="11.5" fill="{tk["text"]}">S</text>')
 
-    # Top-right legend
-    lx = W - 360
-    svg.append(f'<rect x="{lx}" y="18" width="336" height="34" rx="6" fill="{tk["badge_bg"]}" stroke="{tk["border"]}"/>')
-    svg.append(f'<line x1="{lx + 14}" y1="35" x2="{lx + 38}" y2="35" stroke="{beam_col}" stroke-width="2.6"/>')
-    lbl_primary = "Cold-cavity T" if is_cavity else f"T ({wl_badge})"
-    svg.append(f'<text x="{lx + 45}" y="39" font-size="11" fill="{tk["text"]}">{escape(lbl_primary)}</text>')
-    svg.append(f'<line x1="{lx + 150}" y1="35" x2="{lx + 174}" y2="35" stroke="{s_col}" stroke-width="2" stroke-dasharray="5 3"/>')
-    svg.append(f'<text x="{lx + 181}" y="39" font-size="11" fill="{tk["text"]}">Sagittal S</text>')
-    svg.append(f'<circle cx="{lx + 266}" cy="35" r="3.5" fill="{tk["waist"]}"/>')
-    svg.append(f'<text x="{lx + 276}" y="39" font-size="11" fill="{tk["text"]}">Waist</text>')
+    # Medium region tint behind beams
+    svg.append(f'<line x1="{left - 20}" y1="{cy:.2f}" x2="{right + 14}" y2="{cy:.2f}" stroke="{tk["grid"]}" stroke-width="1.2" stroke-dasharray="7 4"/>')
 
-    # Optical axis
-    svg.append(f'<line x1="{left - 18}" y1="{cy:.2f}" x2="{right + 12}" y2="{cy:.2f}" stroke="{tk["grid"]}" stroke-width="1.2" stroke-dasharray="6 4"/>')
-
-    # Draw incident beams first (under primary)
-    for idx, (iname, iwl, pts) in enumerate(incident_curves):
-        icol = wavelength_color(iwl, theme=theme)
-        upper = " ".join(f"{'M' if j == 0 else 'L'} {xz(z):.2f} {y_pos(r):.2f}" for j, (z, r) in enumerate(pts))
-        lower = " ".join(f"L {xz(z):.2f} {y_neg(r):.2f}" for z, r in reversed(pts))
-        svg.append(f'<path d="{upper} {lower} Z" fill="{icol}" fill-opacity="0.16" stroke="none"/>')
-        svg.append(f'<path d="{upper}" fill="none" stroke="{icol}" stroke-width="1.8"/>')
-        lower_line = " ".join(f"{'M' if j == 0 else 'L'} {xz(z):.2f} {y_neg(r):.2f}" for j, (z, r) in enumerate(pts))
-        svg.append(f'<path d="{lower_line}" fill="none" stroke="{icol}" stroke-width="1.8"/>')
-        zp, rp = pts[len(pts) // 2]
-        tag = f"{iname} ({iwl:g}nm)" if iwl else iname
-        svg.append(f'<text x="{xz(zp):.2f}" y="{y_neg(rp) + 14:.2f}" text-anchor="middle" font-size="10" font-weight="600" fill="{icol}">{escape(tag[:22])}</text>')
-
-    # Draw primary beam ribbon (T shaded + T outline + S dashed outline)
-    for seg in _beam_ribbon_segments(t_pts, t_breaks):
-        if len(seg) < 2:
-            continue
-        upper = " ".join(f"{'M' if j == 0 else 'L'} {xz(z):.2f} {y_pos(r):.2f}" for j, (z, r) in enumerate(seg))
-        lower_rev = " ".join(f"L {xz(z):.2f} {y_neg(r):.2f}" for z, r in reversed(seg))
-        lower_fwd = " ".join(f"{'M' if j == 0 else 'L'} {xz(z):.2f} {y_neg(r):.2f}" for j, (z, r) in enumerate(seg))
-        fill_op = "0.22" if theme == "dark" else "0.18"
-        # Soft inner core + outer envelope
-        core_u = " ".join(f"{'M' if j == 0 else 'L'} {xz(z):.2f} {y_pos(r * 0.45):.2f}" for j, (z, r) in enumerate(seg))
-        core_l = " ".join(f"L {xz(z):.2f} {y_neg(r * 0.45):.2f}" for z, r in reversed(seg))
-        svg.append(f'<path d="{upper} {lower_rev} Z" fill="{beam_col}" fill-opacity="{fill_op}" stroke="none"/>')
-        svg.append(f'<path d="{core_u} {core_l} Z" fill="{beam_col}" fill-opacity="0.16" stroke="none"/>')
-        svg.append(f'<path d="{upper}" fill="none" stroke="{beam_col}" stroke-width="2.1"/>')
-        svg.append(f'<path d="{lower_fwd}" fill="none" stroke="{beam_col}" stroke-width="2.1"/>')
-
-    # Draw S outline if distinct from T
-    if s_pts and (len(s_pts) != len(t_pts) or any(abs(a[1] - b[1]) > 1e-6 for a, b in zip(t_pts, s_pts))):
-        for seg in _beam_ribbon_segments(s_pts, s_breaks):
+    def ribbon(pts, color, fill_op, stroke_w, dashed=False, core=False, breaks=frozenset()):
+        for seg in _beam_ribbon_segments(pts, set(breaks)):
             if len(seg) < 2:
                 continue
-            u = " ".join(f"{'M' if j == 0 else 'L'} {xz(z):.2f} {y_pos(r):.2f}" for j, (z, r) in enumerate(seg))
-            l = " ".join(f"{'M' if j == 0 else 'L'} {xz(z):.2f} {y_neg(r):.2f}" for j, (z, r) in enumerate(seg))
-            svg.append(f'<path d="{u}" fill="none" stroke="{s_col}" stroke-width="1.6" stroke-dasharray="5 3"/>')
-            svg.append(f'<path d="{l}" fill="none" stroke="{s_col}" stroke-width="1.6" stroke-dasharray="5 3"/>')
+            up = " ".join(f"{'M' if j == 0 else 'L'} {xz(z):.2f} {cy - r * beam_scale:.2f}" for j, (z, r) in enumerate(seg))
+            lo_rev = " ".join(f"L {xz(z):.2f} {cy + r * beam_scale:.2f}" for z, r in reversed(seg))
+            lo = " ".join(f"{'M' if j == 0 else 'L'} {xz(z):.2f} {cy + r * beam_scale:.2f}" for j, (z, r) in enumerate(seg))
+            dash = ' stroke-dasharray="5 3"' if dashed else ""
+            if fill_op > 0:
+                svg.append(f'<path d="{up} {lo_rev} Z" fill="{color}" fill-opacity="{fill_op}" stroke="none"/>')
+            if core:
+                cu = " ".join(f"{'M' if j == 0 else 'L'} {xz(z):.2f} {cy - r * CORE90 * beam_scale:.2f}" for j, (z, r) in enumerate(seg))
+                cl = " ".join(f"L {xz(z):.2f} {cy + r * CORE90 * beam_scale:.2f}" for z, r in reversed(seg))
+                svg.append(f'<path d="{cu} {cl} Z" fill="{color}" fill-opacity="0.55" stroke="none"/>')
+            svg.append(f'<path d="{up}" fill="none" stroke="{color}" stroke-width="{stroke_w}"{dash}/>')
+            svg.append(f'<path d="{lo}" fill="none" stroke="{color}" stroke-width="{stroke_w}"{dash}/>')
 
-    # Draw optical elements (stagger nearby labels vertically to prevent collisions)
-    prev_label_x = -1e9
-    stagger = 0
-    for el, za, zb in placed:
-        x0, x1 = xz(za), xz(zb)
-        cx = 0.5 * (x0 + x1)
-        is_labeled = el.get("kind") != "space" or (el.get("n") and float(el["n"]) > 1.0005) or bool(el.get("medium_role"))
-        y_off = 0.0
-        if is_labeled:
-            if abs(cx - prev_label_x) < 68:
-                stagger = (stagger + 1) % 2
-            else:
-                stagger = 0
-            y_off = -14.0 if stagger == 1 else 0.0
-            prev_label_x = cx
-        _draw_element_glyph(svg, el, x0, x1, cy, half_h, tk, y_off)
+    for iname, iwl, pts in model["incident"]:
+        icol = wavelength_color(iwl, theme=theme)
+        ribbon(pts, icol, 0.16, 1.7)
+        zp, rp = pts[len(pts) // 2]
+        tag = f"{iname} ({float(iwl):g} nm)" if iwl else str(iname)
+        svg.append(f'<text x="{xz(zp):.2f}" y="{cy + rp * beam_scale + 15:.2f}" text-anchor="middle" font-size="10.5" font-weight="600" fill="{icol}">{escape(tag[:26])}</text>')
+    ribbon(model["t_pts"], beam_col, 0.24 if theme == "dark" else 0.22, 2.2, core=True, breaks=model["t_breaks"])
+    if model["s_distinct"]:
+        ribbon(model["s_pts"], s_col, 0.0, 1.6, dashed=True, breaks=model["s_breaks"])
+
+    # Glyphs + label requests
+    label_req = []
+    for idx, (el, za, zb_) in enumerate(placed):
+        x0, x1 = xz(za), xz(zb_)
+        top_y, ap_caption = _glyph_v2(svg, el, idx, n_el, x0, x1, cy, half_h, tk, beam_scale, lang)
+        kind = el.get("kind")
+        if kind != "space" or _is_medium(el):
+            lines = [_display_name(el), _element_spec(el, lang)]
+            label_req.append(((x0 + x1) / 2.0 if x1 > x0 else x0, top_y, lines, tk["text"]))
+        if ap_caption:
+            label_req.append((x0, cy - half_h * 0.98, [ap_caption], tk["aperture"]))
+
+    # Collision-free label placement (stacked levels above the bench, with leader lines)
+    fs1, fs2 = 11.0, 10.0
+    widths = [max(_text_width(lines[0], fs1), _text_width(lines[-1], fs2)) + 14 for _, _, lines, _ in label_req]
+    levels = _place_levels([(x, w) for (x, _, _, _), w in zip(label_req, widths)], levels=4, gap=5)
+    box_h_full, box_h_one, base = 34.0, 20.0, cy - half_h - 12.0
+    for (x, gtop, lines, col), lv in zip(label_req, levels):
+        svg.append(f'<line x1="{x:.2f}" y1="{gtop - 2:.2f}" x2="{x:.2f}" y2="{base - lv * 38.0:.2f}" stroke="{tk["axis"]}" stroke-width="0.9" stroke-dasharray="2 2"/>')
+    for (x, gtop, lines, col), w, lv in zip(label_req, widths, levels):
+        bh = box_h_full if len(lines) > 1 else box_h_one
+        bottom = base - lv * 38.0
+        top = bottom - bh
+        bx = min(max(x - w / 2.0, 20.0), W - 20.0 - w)
+        svg.append(f'<rect x="{bx:.2f}" y="{top:.2f}" width="{w:.2f}" height="{bh:.2f}" rx="5" fill="{tk["panel"]}" fill-opacity="0.96" stroke="{tk["border"]}"/>')
+        svg.append(f'<text x="{bx + w / 2:.2f}" y="{top + 14:.2f}" text-anchor="middle" font-size="{fs1}" font-weight="650" fill="{col}">{escape(lines[0])}</text>')
+        if len(lines) > 1:
+            svg.append(f'<text x="{bx + w / 2:.2f}" y="{top + 28:.2f}" text-anchor="middle" font-size="{fs2}" fill="{tk["muted"]}">{escape(lines[1])}</text>')
 
     # Observation planes
     uid_start = {el.get("uid"): za for el, za, _ in placed if el.get("uid")}
@@ -468,105 +783,188 @@ def render_optical_layout(project: dict, analysis: dict, *, theme: str = "light"
             zp = float(plane["z_mm"])
         elif plane.get("target_uid") in uid_start:
             zp = uid_start[plane["target_uid"]] + float(plane.get("depth_mm") or 0.0)
-        if zp is not None and z_min - 1e-6 <= zp <= z_max + 1e-6:
+        if zp is not None and model["z_min"] - 1e-6 <= zp <= model["z_max"] + 1e-6:
             xp = xz(zp)
-            svg.append(f'<line x1="{xp:.2f}" y1="{top + 6:.2f}" x2="{xp:.2f}" y2="{bot - 6:.2f}" stroke="{tk["plane"]}" stroke-width="1.4" stroke-dasharray="4 3"/>')
-            svg.append(f'<text x="{xp:.2f}" y="{bot + 14:.2f}" text-anchor="middle" font-size="9.5" fill="{tk["plane"]}">{escape(str(plane.get("name") or plane.get("uid"))[:14])}</text>')
+            svg.append(f'<line x1="{xp:.2f}" y1="{cy - half_h:.2f}" x2="{xp:.2f}" y2="{cy + half_h:.2f}" stroke="{tk["plane"]}" stroke-width="1.4" stroke-dasharray="4 3"/>')
+            svg.append(f'<text x="{xp:.2f}" y="{cy + half_h + 12:.2f}" text-anchor="middle" font-size="10" fill="{tk["plane"]}">{escape(str(plane.get("name") or plane.get("uid"))[:16])}</text>')
 
-    # Waist markers
-    for w in (t_plane.get("waists") or [])[:4]:
-        zw, rw = w.get("z_mm"), w.get("radius_mm")
-        if zw is not None and rw is not None and z_min <= float(zw) <= z_max:
-            xw = xz(float(zw))
-            svg.append(f'<circle cx="{xw:.2f}" cy="{cy:.2f}" r="4" fill="{tk["waist"]}" stroke="{tk["panel"]}" stroke-width="1.5"/>')
-            svg.append(f'<text x="{xw:.2f}" y="{bot - 8:.2f}" text-anchor="middle" font-size="10" font-weight="600" fill="{tk["waist"]}">w0={float(rw):.4g} mm @ z={float(zw):.3g}</text>')
+    # Beam radius callouts: waists + start/end of the primary path (in µm when small)
+    pts = model["t_pts"]
+    callouts = []
+    for w in (model["t_plane"].get("waists") or [])[:4]:
+        if w.get("z_mm") is not None and w.get("radius_mm") is not None:
+            callouts.append((float(w["z_mm"]), float(w["radius_mm"]), f'{_t(lang, "waist")} {float(w["radius_mm"]) * unit_k:.4g} {unit}', True))
+    if pts:
+        for z, r in (pts[0], pts[-1]):
+            if all(abs(z - c[0]) > 1e-6 for c in callouts):
+                callouts.append((z, r, f"w = {r * unit_k:.4g} {unit}", False))
+    call_y = cy + half_h + 16
+    for z, r, txt, is_waist in callouts:
+        xw = xz(z)
+        yb = call_y - 15
+        if is_waist:
+            svg.append(f'<circle cx="{xw:.2f}" cy="{cy:.2f}" r="4.2" fill="{tk["waist"]}" stroke="{tk["panel"]}" stroke-width="1.5"/>')
+        anchor = "start" if xw < left + 40 else ("end" if xw > right - 40 else "middle")
+        dx = 6 if anchor == "start" else (-6 if anchor == "end" else 0)
+        svg.append(f'<text x="{xw + dx:.2f}" y="{yb + 15:.2f}" text-anchor="{anchor}" font-size="11" font-weight="650" fill="{tk["waist"]}">{escape(txt)}</text>')
 
-    # Axial ruler at bottom of panel
-    ruler_y = bot + 26
-    svg.append(f'<line x1="{left}" y1="{ruler_y}" x2="{right}" y2="{ruler_y}" stroke="{tk["axis"]}" stroke-width="1.2"/>')
-    for i in range(6):
-        frac = i / 5.0
-        tx = left + plot_w * frac
-        zv = z_min + (z_max - z_min) * frac
-        svg.append(f'<line x1="{tx:.2f}" y1="{ruler_y - 4}" x2="{tx:.2f}" y2="{ruler_y + 4}" stroke="{tk["axis"]}" stroke-width="1.2"/>')
-        svg.append(f'<text x="{tx:.2f}" y="{ruler_y + 18}" text-anchor="middle" font-size="11" fill="{tk["muted"]}">{zv:.4g}</text>')
-    svg.append(f'<text x="{0.5 * (left + right):.2f}" y="{H - 14}" text-anchor="middle" font-size="12" fill="{tk["muted"]}">Unfolded axial position z (mm)</text>')
+    # Dimension lines (true lengths) for every finite segment
+    dim_y = cy + half_h + 48
+    dims = [(xz(za), xz(zb_), f"{zb_ - za:g} mm") for el, za, zb_ in placed if zb_ - za > 1e-9]
+    dim_levels = _place_levels([((a + b) / 2, _text_width(t, 10.5) + 6) for a, b, t in dims], levels=2, gap=3)
+    for (a, b, txt), lv in zip(dims, dim_levels):
+        y = dim_y + lv * 24
+        svg.append(f'<line x1="{a:.2f}" y1="{y - 9:.2f}" x2="{a:.2f}" y2="{y + 4:.2f}" stroke="{tk["axis"]}" stroke-width="0.9"/>')
+        svg.append(f'<line x1="{b:.2f}" y1="{y - 9:.2f}" x2="{b:.2f}" y2="{y + 4:.2f}" stroke="{tk["axis"]}" stroke-width="0.9"/>')
+        svg.append(f'<line x1="{a + 2:.2f}" y1="{y:.2f}" x2="{b - 2:.2f}" y2="{y:.2f}" stroke="{tk["axis"]}" stroke-width="1.1"/>')
+        svg.append(f'<path d="M {a + 2:.2f} {y:.2f} l 5 -3 v 6 Z M {b - 2:.2f} {y:.2f} l -5 -3 v 6 Z" fill="{tk["axis"]}"/>')
+        svg.append(f'<text x="{(a + b) / 2:.2f}" y="{y + 15:.2f}" text-anchor="middle" font-size="10.5" font-weight="600" fill="{tk["text"]}">{escape(txt)}</text>')
 
-    # Summary readout bar at bottom-left/right
-    t_out = (t_plane.get("output") or {}).get("radius_mm")
-    s_out = (s_plane.get("output") or {}).get("radius_mm")
-    t_in = (t_plane.get("input") or {}).get("radius_mm")
-    stats = [f"w_in={_fmt(t_in)} mm", f"w_out(T/S)={_fmt(t_out)}/{_fmt(s_out)} mm"]
-    if is_cavity and "m" in t_plane:
-        stats.append(f"m(T/S)={_fmt(t_plane.get('m'))}/{_fmt(s_plane.get('m'))}")
-    svg.append(f'<text x="28" y="{H - 14}" font-size="11" fill="{tk["muted"]}">{" · ".join(stats)}</text>')
+    note = _t(lang, "axis_note") if compressed else _t(lang, "z_axis")
+    t_out = (model["t_plane"].get("output") or {}).get("radius_mm")
+    s_out = (model["s_plane"].get("output") or {}).get("radius_mm")
+    stats = f"w_out (T/S) = {_fmt(None if t_out is None else t_out * unit_k)} / {_fmt(None if s_out is None else s_out * unit_k)} {unit}"
+    svg.append(f'<text x="28" y="{H - 16}" font-size="11.5" fill="{tk["muted"]}">{escape(note)}</text>')
+    svg.append(f'<text x="{W - 28}" y="{H - 16}" text-anchor="end" font-size="11.5" fill="{tk["muted"]}">{escape(stats)}</text>')
     svg.append("</svg>")
     return "\n".join(svg)
 
 
 # =============================================================================
-# 2. Quantitative Beam Radius Profile (profile.svg)
+# 2. Quantitative Beam Radius Profile (profile.svg) — v2
 # =============================================================================
-def render_profile(title: str, result: dict, *, theme: str = "light") -> str | None:
+def render_profile(title: str, result: dict, *, theme: str = "light", lang: str = "zh") -> str | None:
+    """True-scale w(z) chart with auto-tight radius axis, element guides, medium shading,
+    collision-free z/w callouts and a secondary diameter axis."""
+    model = _layout_model({"system": result.get("system") or {}}, result) if (result.get("system") or {}).get("elements") else None
+    planes = result.get("planes") or {}
+    if model is None:
+        t_plane = planes.get("tangential") or {}
+        s_plane = planes.get("sagittal") or {}
+        t_pts = [(float(p["z_mm"]), float(p["radius_mm"])) for p in (t_plane.get("samples") or []) if p.get("radius_mm") is not None]
+        s_pts = [(float(p["z_mm"]), float(p["radius_mm"])) for p in (s_plane.get("samples") or []) if p.get("radius_mm") is not None]
+        if not t_pts and not s_pts:
+            return None
+        model = {"placed": [], "t_plane": t_plane, "s_plane": s_plane, "t_pts": t_pts or s_pts, "s_pts": s_pts,
+                 "t_breaks": set(t_plane.get("profile_breaks") or []), "s_breaks": set(s_plane.get("profile_breaks") or []),
+                 "s_distinct": bool(s_pts) and any(abs(a[1] - b[1]) > 1e-9 for a, b in zip(t_pts, s_pts)),
+                 "wl": result.get("wavelength_nm"), "mode": result.get("mode") or "single_pass",
+                 "is_cavity": (result.get("mode") or "") in {"standing_wave", "ring"}, "stable": result.get("stable_both_planes")}
+    if not model["t_pts"]:
+        return None
     tk = theme_tokens(theme)
     pal = PALETTE_DARK if theme == "dark" else PALETTE_LIGHT
-    curves = {}
-    for axis, color in (("tangential", pal[0]), ("sagittal", pal[1])):
-        plane = (result.get("planes") or {}).get(axis) or {}
-        points = [p for p in (plane.get("samples") or []) if "radius_mm" in p]
-        if points:
-            curves[axis] = (color, points, set(plane.get("profile_breaks") or []))
-    if not curves:
-        return None
+    t_col = wavelength_color(model["wl"], theme=theme) if model["wl"] else pal[0]
+    s_col = pal[1]
+    all_pts = model["t_pts"] + (model["s_pts"] if model["s_distinct"] else [])
+    z_lo = min(z for z, _ in all_pts)
+    z_hi = max(z for z, _ in all_pts)
+    if z_hi <= z_lo:
+        z_hi = z_lo + 1.0
+    r_lo = min(r for _, r in all_pts)
+    r_hi = max(r for _, r in all_pts)
+    unit_k, unit = _radius_unit(r_hi)
+    span = max(r_hi - r_lo, 1e-12)
+    if r_lo > 0.35 * r_hi:  # weakly varying beam: zoom the radius axis so the change is readable
+        y_lo = max(0.0, r_lo - 0.18 * span - 0.004 * r_hi)
+        y_hi = r_hi + 0.55 * span + 0.004 * r_hi
+    else:
+        y_lo, y_hi = 0.0, r_hi * 1.22
+    ticks = _nice_ticks(y_lo * unit_k, y_hi * unit_k, 7)
+    y_lo, y_hi = min(y_lo, ticks[0] / unit_k), max(y_hi, ticks[-1] / unit_k)
 
-    samples = [point for _, points, _ in curves.values() for point in points]
-    length = max(p["z_mm"] for p in samples)
-    radius = max(p["radius_mm"] for p in samples)
-    left, top, width, height = 96, 92, 704, 232
+    W, H = 1180, 600
+    left, right, top, bot = 92, W - 104, 104, H - 96
+    pw, ph = right - left, bot - top
 
-    def position(point):
-        x = left + width * (point["z_mm"] / length if length > 0 else 0)
-        y = top + height * (1 - (point["radius_mm"] / radius if radius > 0 else 0))
-        return f"{x:.3f} {y:.3f}"
+    def X(z):
+        return left + pw * (z - z_lo) / (z_hi - z_lo)
 
-    wl = result.get("wavelength_nm")
-    sub = f"λ = {wl:g} nm · " if wl else ""
+    def Y(r):
+        return bot - ph * (r - y_lo) / (y_hi - y_lo)
+
+    heading = title or "Beam Profile"
     svg = [
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 848 400" role="img" '
-        f'aria-labelledby="title desc" font-family="system-ui, sans-serif" fill="{tk["text"]}">',
-        f'<title id="title">{escape(title)}</title>',
-        '<desc id="desc">Beam radius against unfolded axial distance. Lines join available samples only.</desc>',
-        f'<rect width="848" height="400" rx="12" fill="{tk["bg"]}"/>',
-        f'<text x="{left}" y="33" font-size="19" font-weight="650">{escape(title[:56])}</text>',
-        f'<text x="{left}" y="53" font-size="12" fill="{tk["muted"]}">{escape(sub)}Beam radius w(z) along optical path</text>',
-        f'<text x="{left}" y="76" font-size="12.5" fill="{tk["muted"]}">Radius (mm)</text>',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img" aria-labelledby="title desc" font-family="{FONT_STACK}" fill="{tk["text"]}">',
+        f'<title id="title">{escape(heading)}</title>',
+        '<desc id="desc">Beam radius against unfolded axial distance with element-exit callouts.</desc>',
+        f'<rect width="{W}" height="{H}" rx="14" fill="{tk["bg"]}"/>',
+        f'<rect x="{left}" y="{top}" width="{pw}" height="{ph}" fill="{tk["panel"]}" stroke="{tk["border"]}"/>',
+        f'<text x="{left}" y="36" font-size="19" font-weight="700">{escape(heading[:70])} — {escape(_t(lang, "profile"))}</text>',
+        f'<text x="{left}" y="58" font-size="12.5" fill="{tk["muted"]}">{escape(_summary_line(model, lang) if model.get("mode") else "")}</text>',
     ]
-    for i in range(5):
-        x = left + width * i / 4
-        y = top + height * (1 - i / 4)
-        svg.extend([
-            f'<path d="M {left} {y:g} h {width}" stroke="{tk["grid"]}"/>',
-            f'<text x="{left - 10}" y="{y + 4:g}" text-anchor="end" font-size="12" fill="{tk["muted"]}">{radius * i / 4:.4g}</text>',
-        ])
-        if length > 0 or i == 0:
-            svg.append(f'<text x="{x:g}" y="347" text-anchor="middle" font-size="12" fill="{tk["muted"]}">{length * i / 4:.4g}</text>')
-    svg.append(f'<path d="M {left} {top} v {height} h {width}" stroke="{tk["axis"]}" fill="none"/>')
-    for i, (axis, (color, points, breaks)) in enumerate(curves.items()):
-        dash = ' stroke-dasharray="6 4"' if axis == "sagittal" else ""
-        commands = []
-        for j, point in enumerate(points):
-            xy = position(point)
-            if j == 0 or j in breaks:
-                commands.extend([f"M {xy}", f"L {xy}"])
-            else:
-                commands.append(f"L {xy}")
-        svg.append(f'<path d="{" ".join(commands)}" stroke="{color}" stroke-width="2.5" stroke-linecap="round" '
-                   f'fill="none"{dash}/>')
-        x = left + 450 + i * 125
-        svg.append(f'<path d="M {x} 68 h 25" stroke="{color}" stroke-width="3"{dash}/>'
-                   f'<text x="{x + 32}" y="72" font-size="12">{axis.title()}</text>')
-    svg.extend([f'<text x="448" y="379" text-anchor="middle" font-size="13.5" fill="{tk["muted"]}">Unfolded axial distance (mm)</text>',
-                '</svg>'])
+    # Medium shading + element guide names
+    guides = []
+    for el, za, zb_ in model["placed"]:
+        if zb_ - za > 1e-9 and _is_medium(el) and z_lo <= za and zb_ <= z_hi + 1e-9:
+            svg.append(f'<rect x="{X(za):.2f}" y="{top}" width="{max(X(zb_) - X(za), 2.5):.2f}" height="{ph}" fill="{tk["crystal_fill"]}" fill-opacity="0.65"/>')
+        if el.get("kind") != "space" or _is_medium(el):
+            guides.append((X(0.5 * (za + zb_)), _display_name(el, 16)))
+    # Grid + axes
+    for tv in ticks:
+        y = Y(tv / unit_k)
+        if top - 0.5 <= y <= bot + 0.5:
+            svg.append(f'<line x1="{left}" y1="{y:.2f}" x2="{right}" y2="{y:.2f}" stroke="{tk["grid"]}"/>')
+            svg.append(f'<text x="{left - 10}" y="{y + 4:.2f}" text-anchor="end" font-size="12" fill="{tk["muted"]}">{tv:g}</text>')
+            svg.append(f'<text x="{right + 10}" y="{y + 4:.2f}" text-anchor="start" font-size="12" fill="{tk["muted"]}">{2 * tv:g}</text>')
+    for zv in _nice_ticks(z_lo, z_hi, 10):
+        x = X(zv)
+        if left - 0.5 <= x <= right + 0.5:
+            svg.append(f'<line x1="{x:.2f}" y1="{top}" x2="{x:.2f}" y2="{bot}" stroke="{tk["grid"]}" stroke-dasharray="2 4"/>')
+            svg.append(f'<text x="{x:.2f}" y="{bot + 20}" text-anchor="middle" font-size="12" fill="{tk["muted"]}">{zv:g}</text>')
+    svg.append(f'<text x="{(left + right) / 2:.2f}" y="{bot + 46}" text-anchor="middle" font-size="13.5" fill="{tk["muted"]}">{escape(_t(lang, "z_axis"))}</text>')
+    svg.append(f'<text x="24" y="{(top + bot) / 2:.2f}" text-anchor="middle" font-size="13.5" fill="{tk["muted"]}" transform="rotate(-90 24 {(top + bot) / 2:.2f})">{escape(_t(lang, "radius"))} ({unit})</text>')
+    svg.append(f'<text x="{W - 26}" y="{(top + bot) / 2:.2f}" text-anchor="middle" font-size="13.5" fill="{tk["muted"]}" transform="rotate(90 {W - 26} {(top + bot) / 2:.2f})">{escape(_t(lang, "diameter"))} ({unit})</text>')
+    gl = _place_levels([(x, _text_width(n, 10.5) + 8) for x, n in guides], levels=2, gap=4)
+    for (x, name), lv in zip(guides, gl):
+        svg.append(f'<text x="{x:.2f}" y="{top + 16 + lv * 15}" text-anchor="middle" font-size="10.5" fill="{tk["crystal_stroke"]}">{escape(name)}</text>')
+
+    def curve(pts, color, width, dashed, breaks):
+        cmds = []
+        for j, (z, r) in enumerate(pts):
+            cmds.append(f"{'M' if j == 0 or j in breaks else 'L'} {X(z):.2f} {Y(r):.2f}")
+        dash = ' stroke-dasharray="7 4"' if dashed else ""
+        svg.append(f'<path d="{" ".join(cmds)}" fill="none" stroke="{color}" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"{dash}/>')
+
+    svg.append(f'<clipPath id="plotclip"><rect x="{left}" y="{top}" width="{pw}" height="{ph}"/></clipPath><g clip-path="url(#plotclip)">')
+    t_area = " ".join(f"{'M' if j == 0 else 'L'} {X(z):.2f} {Y(r):.2f}" for j, (z, r) in enumerate(model["t_pts"]))
+    svg.append(f'<path d="{t_area} L {X(model["t_pts"][-1][0]):.2f} {bot} L {X(model["t_pts"][0][0]):.2f} {bot} Z" fill="{t_col}" fill-opacity="0.10"/>')
+    curve(model["t_pts"], t_col, 3.0, False, model["t_breaks"])
+    if model["s_distinct"]:
+        curve(model["s_pts"], s_col, 2.2, True, model["s_breaks"])
+    svg.append("</g>")
+
+    # Callouts
+    markers = _profile_markers(model, result)
+    reqs = []
+    for m in markers:
+        lines = [f"z = {m['z']:.4g} mm", f"w = {m['r'] * unit_k:.4g} {unit}"]
+        if m["kind"] == "waist":
+            lines[0] = f"{_t(lang, 'waist')} · z = {m['z']:.4g}"
+        reqs.append((X(m["z"]), Y(m["r"]), lines, m["kind"]))
+    widths = [max(_text_width(l, 11) for l in lines) + 14 for _, _, lines, _ in reqs]
+    lv = _place_levels([(x, w) for (x, _, _, _), w in zip(reqs, widths)], levels=3, gap=4)
+    for (x, y, lines, kind), w, level in zip(reqs, widths, lv):
+        col = tk["waist"] if kind == "waist" else t_col
+        svg.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{5 if kind != "sample" else 3.8}" fill="{col}" stroke="{tk["panel"]}" stroke-width="1.6"/>')
+        above = y - (top + 20) > 60 + level * 44
+        by = (y - 22 - level * 44 - 34) if above else (y + 22 + level * 44)
+        by = min(max(by, top + 4), bot - 38)
+        bx = min(max(x - w / 2, left + 4), right - 4 - w)
+        svg.append(f'<line x1="{x:.2f}" y1="{y:.2f}" x2="{x:.2f}" y2="{by + (34 if above else 0):.2f}" stroke="{col}" stroke-width="1" stroke-opacity="0.7"/>')
+        svg.append(f'<rect x="{bx:.2f}" y="{by:.2f}" width="{w:.2f}" height="34" rx="5" fill="{tk["panel"]}" fill-opacity="0.95" stroke="{col}" stroke-opacity="0.55"/>')
+        svg.append(f'<text x="{bx + w / 2:.2f}" y="{by + 14:.2f}" text-anchor="middle" font-size="10.5" fill="{tk["muted"]}">{escape(lines[0])}</text>')
+        svg.append(f'<text x="{bx + w / 2:.2f}" y="{by + 28:.2f}" text-anchor="middle" font-size="11.5" font-weight="700" fill="{col}">{escape(lines[1])}</text>')
+
+    # Legend
+    lx, ly = right - 250, 74
+    svg.append(f'<line x1="{lx}" y1="{ly}" x2="{lx + 26}" y2="{ly}" stroke="{t_col}" stroke-width="3"/>')
+    svg.append(f'<text x="{lx + 32}" y="{ly + 4}" font-size="12">{escape(_t(lang, "tangential") if model["s_distinct"] else _t(lang, "ts_equal"))}</text>')
+    if model["s_distinct"]:
+        svg.append(f'<line x1="{lx + 130}" y1="{ly}" x2="{lx + 156}" y2="{ly}" stroke="{s_col}" stroke-width="2.4" stroke-dasharray="7 4"/>')
+        svg.append(f'<text x="{lx + 162}" y="{ly + 4}" font-size="12">{escape(_t(lang, "sagittal"))}</text>')
+    svg.append(f'<path d="M {left} {top} v {ph} h {pw}" stroke="{tk["axis"]}" fill="none" stroke-width="1.2"/>')
+    svg.append("</svg>")
     return "\n".join(svg)
 
 
@@ -1270,3 +1668,210 @@ def render_chain_profile(graph: dict, chain_run: dict, *, theme: str = "light", 
     svg.append(f'<text x="448" y="379" text-anchor="middle" font-size="13" fill="{tk["muted"]}">Chain axial coordinate z (mm)</text>')
     svg.append("</svg>")
     return "\n".join(svg)
+
+
+# =============================================================================
+# 8. Report-ready overview PNG (layout schematic + zoomed w(z) with callouts)
+# =============================================================================
+def render_overview_png(project: dict, analysis: dict, *, theme: str = "light", title: str | None = None,
+                        lang: str = "zh", dpi: int = 200) -> bytes | None:
+    """Single high-resolution PNG combining the bench schematic and an enlarged w(z) chart.
+
+    Uses matplotlib when installed (optional dependency); returns None otherwise so SVG
+    outputs remain fully dependency-free."""
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from matplotlib import patches as mpatches
+        from matplotlib.gridspec import GridSpec
+    except Exception:
+        return None
+    model = _layout_model(project, analysis)
+    if model is None or not model["t_pts"]:
+        return None
+    tk = theme_tokens(theme)
+    pal = PALETTE_DARK if theme == "dark" else PALETTE_LIGHT
+    beam_col = wavelength_color(model["wl"], theme=theme)
+    s_col = pal[1]
+    placed, n_el = model["placed"], len(model["placed"])
+    unit_k, unit = _radius_unit(model["r_max"])
+    heading = title or project.get("title") or "BeamWeft"
+
+    rc = {
+        "font.sans-serif": ["Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei", "DejaVu Sans"],
+        "axes.unicode_minus": False, "font.size": 10,
+        "axes.facecolor": tk["panel"], "figure.facecolor": tk["bg"], "savefig.facecolor": tk["bg"],
+        "text.color": tk["text"], "axes.labelcolor": tk["text"], "xtick.color": tk["muted"], "ytick.color": tk["muted"],
+        "axes.edgecolor": tk["border"],
+    }
+    with matplotlib.rc_context(rc):
+        fig = plt.figure(figsize=(16, 10.6))
+        gs = GridSpec(2, 1, height_ratios=[1.0, 1.25], hspace=0.22, left=0.06, right=0.93, top=0.915, bottom=0.07)
+        fig.suptitle(heading, fontsize=16, fontweight="bold", y=0.975)
+        fig.text(0.5, 0.937, _summary_line(model, lang), ha="center", fontsize=11, color=tk["muted"])
+
+        # ---------- Schematic ----------
+        ax = fig.add_subplot(gs[0, 0])
+        ax.set_xlim(-2, 102)
+        ax.set_ylim(-2.25, 2.55)
+        ax.axis("off")
+        zb, xb, compressed = _visual_breakpoints(placed, model["z_min"], model["z_max"], 100.0, medium_px=4.2, space_px=2.8)
+
+        def X(z):
+            return np.interp(z, zb, xb)
+
+        bscale = 0.72 / model["r_ref"]
+        ax.axhline(0, color=tk["grid"], lw=1.0, ls=(0, (6, 4)), zorder=0)
+        for iname, iwl, pts in model["incident"]:
+            z = np.array([p[0] for p in pts]); r = np.array([p[1] for p in pts])
+            c = wavelength_color(iwl, theme=theme)
+            ax.fill_between(X(z), -r * bscale, r * bscale, color=c, alpha=0.16, lw=0)
+            ax.plot(X(z), r * bscale, color=c, lw=1.4); ax.plot(X(z), -r * bscale, color=c, lw=1.4)
+        tz = np.array([p[0] for p in model["t_pts"]]); tr = np.array([p[1] for p in model["t_pts"]])
+        ax.fill_between(X(tz), -tr * bscale, tr * bscale, color=beam_col, alpha=0.26, lw=0, zorder=2, label=_t(lang, "beam"))
+        ax.fill_between(X(tz), -tr * CORE90 * bscale, tr * CORE90 * bscale, color=beam_col, alpha=0.55, lw=0, zorder=3, label=_t(lang, "core"))
+        ax.plot(X(tz), tr * bscale, color=beam_col, lw=1.8, zorder=3)
+        ax.plot(X(tz), -tr * bscale, color=beam_col, lw=1.8, zorder=3)
+        if model["s_distinct"]:
+            sz = np.array([p[0] for p in model["s_pts"]]); sr = np.array([p[1] for p in model["s_pts"]])
+            ax.plot(X(sz), sr * bscale, color=s_col, lw=1.3, ls="--", zorder=3, label="S")
+            ax.plot(X(sz), -sr * bscale, color=s_col, lw=1.3, ls="--", zorder=3)
+
+        label_req = []
+        H = 1.0
+        for idx, (el, za, zb_) in enumerate(placed):
+            x0, x1 = float(X(za)), float(X(zb_))
+            kind = el.get("kind")
+            top_y = H
+            if kind == "space" and _is_medium(el) and x1 > x0:
+                ax.add_patch(mpatches.FancyBboxPatch((x0, -0.82), x1 - x0, 1.64, boxstyle="round,pad=0,rounding_size=0.12",
+                                                     fc=tk["crystal_fill"], ec=tk["crystal_stroke"], lw=1.6, alpha=0.85, zorder=4))
+                top_y = 0.82
+            elif kind == "mirror":
+                R = el.get("radius_mm")
+                sag = 0.0 if R is None else (0.55 if float(R) > 0 else -0.55)
+                if idx == 0 and n_el > 1:
+                    sag = -sag
+                t = np.linspace(-1, 1, 60)
+                xs = x0 + sag * (1 - t ** 2) * 0.5 - sag * 0.15
+                ax.plot(xs, t * H, color=tk["mirror"], lw=3.4, solid_capstyle="round", zorder=5)
+                back = -0.35 if idx == n_el - 1 and n_el > 1 else 0.35
+                if abs(sag) < 1e-9:
+                    for yk in np.linspace(-0.9, 0.9, 9):
+                        ax.plot([x0 - back * 0.3, x0 - back], [yk, yk - 0.1], color=tk["mirror_back"], lw=0.8, zorder=4)
+            elif kind == "lens":
+                f = el.get("focal_mm")
+                t = np.linspace(-1, 1, 60)
+                bulge = 0.55 if (f is None or float(f) >= 0) else -0.3
+                xs_r = x0 + 0.12 + bulge * (1 - t ** 2)
+                xs_l = x0 - 0.12 - bulge * (1 - t ** 2)
+                ax.fill(np.concatenate([xs_r, xs_l[::-1]]), np.concatenate([t, t[::-1]]) * 0.92,
+                        fc=tk["lens"], ec=tk["lens"], alpha=0.35, lw=1.6, zorder=5)
+            elif kind in {"thick_lens", "grin"}:
+                w = max(x1 - x0, 0.9)
+                t = np.linspace(-1, 1, 60)
+                r1, r2 = el.get("front_radius_mm"), el.get("back_radius_mm")
+                s1 = 0.0 if (kind == "grin" or r1 is None) else (-0.45 if float(r1) > 0 else 0.45)
+                s2 = 0.0 if (kind == "grin" or r2 is None) else (-0.45 if float(r2) > 0 else 0.45)
+                xl = x0 + s1 * (1 - t ** 2); xr = x0 + w + s2 * (1 - t ** 2)
+                fc = tk["grin_fill"] if kind == "grin" else tk["lens"]
+                ec = tk["grin_stroke"] if kind == "grin" else tk["lens"]
+                ax.fill(np.concatenate([xl, xr[::-1]]), np.concatenate([t, t[::-1]]) * 0.8, fc=fc, ec=ec,
+                        alpha=0.45 if kind == "grin" else 0.32, lw=1.5, zorder=5)
+                top_y = 0.8
+            ap = el.get("clear_aperture")
+            if isinstance(ap, dict) and ap.get("width_mm"):
+                gap = 0.5 * float(ap["width_mm"]) * bscale
+                if gap < 0.98:
+                    for ya, yb in ((gap, 1.02), (-1.02, -gap)):
+                        ax.add_patch(mpatches.Rectangle((x0 - 0.22, ya), 0.44, yb - ya, fc=tk["aperture"], ec="none", zorder=6))
+                    label_req.append((x0, 1.02, [f'{_t(lang, "aperture")} Ø{float(ap["width_mm"]):g} mm'], tk["aperture"]))
+            if kind != "space" or _is_medium(el):
+                label_req.append(((x0 + x1) / 2 if x1 > x0 else x0, top_y, [_display_name(el), _element_spec(el, lang)], tk["text"]))
+
+        unit_per_px = 104.0 / (16 * 0.87 * 72)  # axis units per point at this figure size
+        widths = [max(_text_width(l[0], 9.5), _text_width(l[-1], 8.5)) * unit_per_px + 1.2 for _, _, l, _ in label_req]
+        levels = _place_levels([(x, w) for (x, _, _, _), w in zip(label_req, widths)], levels=3, gap=0.4)
+        for (x, ty, lines, col), lv in zip(label_req, levels):
+            yl = 1.32 + lv * 0.42
+            ax.plot([x, x], [ty + 0.03, yl - 0.05], color=tk["axis"], lw=0.7, ls=(0, (2, 2)), zorder=6)
+            ax.text(x, yl, "\n".join(lines), ha="center", va="bottom", fontsize=8.8, color=col, zorder=7,
+                    linespacing=1.15, bbox=dict(boxstyle="round,pad=0.25", fc=tk["panel"], ec=tk["border"], alpha=0.96))
+
+        for w in (model["t_plane"].get("waists") or [])[:4]:
+            if w.get("z_mm") is not None and w.get("radius_mm") is not None:
+                xw = float(X(float(w["z_mm"])))
+                ax.scatter([xw], [0], s=36, color=tk["waist"], zorder=8, edgecolors=tk["panel"], linewidths=1.2)
+                ax.text(xw + 0.5, -1.1, f'{_t(lang, "waist")} {float(w["radius_mm"]) * unit_k:.4g} {unit}',
+                        ha="left", va="top", fontsize=9, fontweight="bold", color=tk["waist"], zorder=8)
+        zl, rl = model["t_pts"][-1]
+        ax.text(float(X(zl)) - 0.6, -1.1, f"w = {rl * unit_k:.4g} {unit}", ha="right", va="top",
+                fontsize=9, fontweight="bold", color=tk["waist"], zorder=8)
+
+        dims = [(float(X(za)), float(X(zb_)), f"{zb_ - za:g} mm") for el, za, zb_ in placed if zb_ - za > 1e-9]
+        dl = _place_levels([((a + b) / 2, _text_width(t, 9) * unit_per_px + 0.6) for a, b, t in dims], levels=2, gap=0.2)
+        for (a, b, txt), lv in zip(dims, dl):
+            y = -1.42 - lv * 0.38
+            ax.annotate("", xy=(a, y), xytext=(b, y), arrowprops=dict(arrowstyle="<->", color=tk["axis"], lw=1.0, shrinkA=0, shrinkB=0))
+            ax.plot([a, a], [y - 0.07, y + 0.12], color=tk["axis"], lw=0.7); ax.plot([b, b], [y - 0.07, y + 0.12], color=tk["axis"], lw=0.7)
+            ax.text((a + b) / 2, y - 0.07, txt, ha="center", va="top", fontsize=9, fontweight="bold", color=tk["text"])
+        ax.legend(loc="upper left", bbox_to_anchor=(0.0, 1.06), ncol=3, fontsize=9, frameon=True, facecolor=tk["panel"], edgecolor=tk["border"])
+        if compressed:
+            ax.text(101, -2.2, _t(lang, "axis_note"), ha="right", va="bottom", fontsize=8.5, color=tk["muted"], style="italic")
+
+        # ---------- Enlarged w(z) ----------
+        ax2 = fig.add_subplot(gs[1, 0])
+        all_r = tr if not model["s_distinct"] else np.concatenate([tr, sr])
+        r_lo, r_hi = float(all_r.min()), float(all_r.max())
+        span = max(r_hi - r_lo, 1e-12)
+        if r_lo > 0.35 * r_hi:
+            y_lo = max(0.0, r_lo - 0.18 * span - 0.004 * r_hi); y_hi = r_hi + 0.55 * span + 0.004 * r_hi
+        else:
+            y_lo, y_hi = 0.0, r_hi * 1.25
+        for el, za, zb_ in placed:
+            if zb_ - za > 1e-9 and _is_medium(el):
+                ax2.axvspan(za, zb_, color=tk["crystal_fill"], alpha=0.8, zorder=0)
+                near_end = zb_ >= tz.max() - 0.08 * ((tz.max() - tz.min()) or 1.0)
+                ax2.text(za if near_end else zb_, 0.985, (_display_name(el, 18) + " ") if near_end else (" " + _display_name(el, 18)),
+                         transform=ax2.get_xaxis_transform(), ha="right" if near_end else "left", va="top",
+                         fontsize=8.5, color=tk["crystal_stroke"])
+        ax2.plot(tz, tr * unit_k, color=beam_col, lw=3.0, zorder=4,
+                 label=_t(lang, "tangential") if model["s_distinct"] else _t(lang, "ts_equal"))
+        ax2.fill_between(tz, y_lo * unit_k, tr * unit_k, color=beam_col, alpha=0.10, zorder=1)
+        if model["s_distinct"]:
+            ax2.plot(sz, sr * unit_k, color=s_col, lw=2.2, ls="--", zorder=4, label=_t(lang, "sagittal"))
+        markers = _profile_markers(model, analysis)
+        mw = [_text_width(f"w = {m['r'] * unit_k:.4g} {unit}", 9.5) for m in markers]
+        span_z = (tz.max() - tz.min()) or 1.0
+        px_per_mm = (16 * 0.87 * 72) / span_z
+        lv2 = _place_levels([(m["z"] * px_per_mm, w + 10) for m, w in zip(markers, mw)], levels=3, gap=4)
+        for m, lv in zip(markers, lv2):
+            col = tk["waist"] if m["kind"] == "waist" else beam_col
+            ax2.scatter([m["z"]], [m["r"] * unit_k], s=48 if m["kind"] != "sample" else 30, color=col, zorder=6,
+                        edgecolors=tk["panel"], linewidths=1.2)
+            head = (_t(lang, "waist") + " · ") if m["kind"] == "waist" else ""
+            frac = (m["z"] - tz.min()) / span_z
+            ha, dx = ("left", 6) if frac < 0.06 else (("right", -6) if frac > 0.94 else ("center", 0))
+            ax2.annotate(f"{head}z = {m['z']:.4g} mm\nw = {m['r'] * unit_k:.4g} {unit}", xy=(m["z"], m["r"] * unit_k),
+                         xytext=(dx, 26 + lv * 38), textcoords="offset points", ha=ha, va="bottom", fontsize=9,
+                         fontweight="bold", color=col, zorder=7,
+                         bbox=dict(boxstyle="round,pad=0.25", fc=tk["panel"], ec=col, alpha=0.95, lw=0.8),
+                         arrowprops=dict(arrowstyle="-", color=col, lw=0.9, alpha=0.8))
+        ax2.set_xlim(tz.min() - 0.015 * span_z, tz.max() + 0.015 * span_z)
+        ax2.set_ylim(y_lo * unit_k, y_hi * unit_k)
+        ax2.set_xlabel(_t(lang, "z_axis"), fontsize=11)
+        ax2.set_ylabel(f'{_t(lang, "radius")} ({unit})', fontsize=11)
+        ax2.grid(True, ls="--", alpha=0.45, color=tk["grid"])
+        ax2.minorticks_on()
+        ax2.grid(True, which="minor", ls=":", alpha=0.25, color=tk["grid"])
+        sec = ax2.secondary_yaxis("right", functions=(lambda v: 2 * v, lambda v: v / 2))
+        sec.set_ylabel(f'{_t(lang, "diameter")} ({unit})', fontsize=11)
+        ax2.legend(loc="lower right", bbox_to_anchor=(1.0, 1.02), ncol=2, fontsize=9.5,
+                   facecolor=tk["panel"], edgecolor=tk["border"], frameon=True)
+        ax2.set_title(_t(lang, "profile"), fontsize=12.5, fontweight="bold", loc="left", pad=10)
+
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", dpi=dpi)
+        plt.close(fig)
+    return buf.getvalue()

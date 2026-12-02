@@ -151,6 +151,8 @@ class ToolkitTest(unittest.IsolatedAsyncioTestCase):
                 rendered = await call("beamweft_render", source=run_dir, kind="auto", theme="dark", title="Dark Cavity")
                 ElementTree.parse(Path(rendered["artifacts"]["layout"]))
                 ElementTree.parse(Path(rendered["artifacts"]["profile"]))
+                if "overview" in rendered["artifacts"]:
+                    self.assertTrue(Path(rendered["artifacts"]["overview"]).read_bytes().startswith(b"\x89PNG"))
 
                 # 6. Error handling keeps server alive
                 invalid = await host.call_tool("beamweft_run", {"model": {"unknown": 1}, "output": output})
