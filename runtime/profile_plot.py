@@ -1,7 +1,7 @@
-"""Backward-compatible entry point re-exporting BeamWeft's SVG/PNG optical visualizers."""
-
+"""Compatibility wrapper re-exporting all optical visualization renderers from visualizer.py."""
 from visualizer import (
     render_chain_layout,
+    render_chain_overview_png,
     render_chain_profile,
     render_intensity_2d,
     render_optical_layout,
@@ -10,11 +10,11 @@ from visualizer import (
     render_scan_1d,
     render_scan_2d,
     render_study_chart,
-    wavelength_color,
 )
 
 __all__ = [
     "render_chain_layout",
+    "render_chain_overview_png",
     "render_chain_profile",
     "render_intensity_2d",
     "render_optical_layout",
@@ -23,5 +23,4 @@ __all__ = [
     "render_scan_1d",
     "render_scan_2d",
     "render_study_chart",
-    "wavelength_color",
 ]

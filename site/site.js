@@ -2,18 +2,22 @@
 
 const byId = id => document.getElementById(id);
 const english = {
-  setup: 'Installation', output: 'Sample output', license: 'License', title: 'Optics for your agent',
-  lead: 'Describe your experiment in your own agent. Run paraxial optical models and keep the curves and reproducible projects.',
-  choose: 'Choose your agent', seeOutput: 'Explore a result', loading: 'Loading release details…', retry: 'Try again',
-  copyAgent: 'Copy for agent', copyCommand: 'Copy command', firstRun: 'Try this after installation',
-  prompt: 'Run the bundled Gaussian propagation example with BeamWeft. Give me the beam radius plot, the final reading and the model I can run again.',
-  copyPrompt: 'Copy sample request', licenseTitle: 'License & delivery', edition: 'Standalone toolkit',
-  includes: 'Local solver, plots and project export, MCP tools and a companion Skill.',
-  system: 'Operating system', runtime: 'Execution', local: 'On your computer', price: 'Price',
-  download: 'Download installer', checkout: 'Purchase toolkit', share: 'Copy product page link',
-  demoTitle: 'A Gaussian beam through a lens',
-  demoBody: 'A 780 nm fundamental Gaussian beam passes through a thin lens with an 80 mm focal length. Its calculated radius is 0.255635 mm at 145 mm from the input plane.',
-  scope: 'Synthetic example · Paraxial propagation in air', model: 'Download model JSON', plot: 'Download plot SVG',
+  setup: 'Deployment', output: 'Full-chain sample', outputTitle: 'Real Full-Chain Simulation: 808 → 1064 → 532 → 354.67 nm',
+  license: 'Purchase & license', title: 'DETERMINISTIC LASER PHYSICS FOR YOUR AI AGENT.',
+  lead: 'Drop specs, datasheets, spreadsheets and beam images into a folder. Your Agent orchestrates 51 deterministic solvers — from 808 nm pump to 355 nm UV receiver — exporting report-ready schematics, 2D spot heatmaps and editable .beamweft projects.',
+  choose: 'Connect my Agent', seeOutput: 'Inspect 808→355 nm full-chain', loading: 'Loading release details…', retry: 'Try again',
+  statSolvers: 'Deterministic physics solvers', statTools: 'Symmetric MCP / CLI tools', statPrecision: 'vs. reZonator 2 double precision', statOffline: 'Local offline solver & licensing',
+  hud808: 'Pump injection 20.8 W', hud1064: 'Nd:YAG Active Q-Switch Cavity', hud532: 'KTP 10 mm Extracavity SHG', hud355: 'LBO SFG · 28.18 µJ · 1810 W peak · w = 336.4 µm',
+  copyAgent: 'Copy prompt for Agent', copyCommand: 'Copy command', firstRun: 'Run a real mission right after setup',
+  prompt: 'Run a full-chain 808 nm pumped Nd:YAG active Q-switched 1064 nm → KTP 532 nm → LBO 355 nm system with BeamWeft. Inspect axial beam radii and 2D UV receiver spot, and export chain_overview.png plus an editable .beamweft project.',
+  copyPrompt: 'Copy sample request', licenseTitle: 'Purchase, trial & license', edition: 'BeamWeft Agent Toolkit',
+  includes: '51 deterministic laser & optical solvers, 11 MCP/CLI tools, built-in SVG/PNG visualizer, zero-prescription Skill and .beamweft project export.',
+  system: 'Platform', runtime: 'Execution', local: '100% local & offline', solversLabel: 'Engine', solversVal: '51 solvers · Full-chain · Visuals', price: 'Price',
+  wechatCaption: 'Direct purchase or short-term trial via WeChat', copyWechat: 'Copy WeChat ID',
+  wechatTip: 'Add note "BeamWeft" with your BW1-... device code to receive an offline .beamlicense. Bundle unlocks both Desktop & Toolkit.',
+  download: 'Download installer (.pyz)', checkout: 'Purchase toolkit', share: 'Copy product page link',
+  demoBody: 'Solved end-to-end by beamweft_chain: Stage 01 808 nm end-pumped Nd:YAG Q-switched cavity → Stage 02 extracavity KTP SHG & LBO SFG → Stage 03 354.67 nm UV separation & 2D coherent receiver irradiance (capturing real depleted-core nonlinear spot geometry).',
+  scope: 'Generated at 200 DPI by built-in visualizer.py · Zero manual stitching · Editable .beamweft exported', viewFull: 'Open full-res ↗', model: 'Download 11-node chain JSON', plot: 'Download full-chain SVG', baseJson: 'Single-stage baseline',
   top: 'Back to top ↑', manualTitle: 'Copy text', manualText: 'Clipboard access was unavailable. Select and copy the text below.', close: 'Close',
 };
 const labels = [...document.querySelectorAll('[data-t]')].map(node => [node, node.textContent]);
@@ -28,6 +32,10 @@ const say = (zh, en) => language === 'en' ? en : zh;
 const nameOf = host => host.id === 'generic' ? say('其他 Agent', 'Other agent') : host.name;
 
 const hostInstructions = {
+  antigravity: {
+    auto: ['安装器会自动合并 ~/.gemini/config/mcp_config.json 并把 Skill 安装到 ~/.agents/skills/beamweft/。安装完成后新开对话即可调用全部 11 项工具。',
+      'The installer merges ~/.gemini/config/mcp_config.json and installs the Skill into ~/.agents/skills/beamweft/. Start a new conversation to use all 11 tools.'],
+  },
   workbuddy: {
     auto: ['安装器会将 BeamWeft 加入当前用户的 WorkBuddy 配置。请在 WorkBuddy 的连接器中查看启用状态。',
       'The installer registers BeamWeft in your WorkBuddy configuration. Check its status in Connectors.'],
@@ -147,17 +155,18 @@ function showAccess() {
   const checkout = publicPage ? safeLink(release.purchase_url) : '';
   const download = safeLink(release.download_url);
   byId('access').hidden = false;
-  byId('price-row').hidden = release.delivery === 'installer';
-  byId('price').textContent = release.price_label || say('待定', 'To be announced');
+  byId('price-row').hidden = release.delivery === 'installer' || !release.price_label;
+  byId('price').textContent = release.price_label || say('微信咨询报价 / 支持申请试用', 'Contact on WeChat / Free trial');
   setLink('checkout', checkout);
   setLink('download', download);
+  byId('wechat-direct').hidden = Boolean(checkout);
   byId('share').hidden = !shareableProductUrl();
   const purchase = checkout
     ? say('在购买页查看价格和授权条款。', 'See the purchase page for pricing and terms. ')
-    : say('购买尚未开放。', 'Purchases are not open yet. ');
+    : say('支持微信一对一购买与免费试用体验。', 'Direct purchase & short-term trial available via WeChat. ');
   const install = download || checkout
-    ? say('安装后可查询设备码。收到工具箱或套装的 .beamlicense 文件后，在本机导入即可计算。',
-      'Get your device code after installation. Import your Toolkit or Bundle .beamlicense locally to enable calculations.')
+    ? say('安装后运行 --license-status 查看设备码，导入 .beamlicense 文件即可离线计算。',
+      'Run --license-status after setup to get your device code, then import your .beamlicense offline.')
     : '';
   byId('access-note').textContent = purchase + install;
 }
@@ -226,6 +235,7 @@ byId('agent-copy').onclick = () => {
   copy(start + location + finish + '\n\n' + selected.command);
 };
 byId('share').onclick = () => copy(shareableProductUrl());
+byId('wechat-copy').onclick = () => copy('13716482732');
 byId('language').onclick = () => {
   language = language === 'zh' ? 'en' : 'zh';
   updateUrl('lang', language);

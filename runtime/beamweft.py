@@ -26,11 +26,12 @@ os.environ["BEAMWEFT_NO_DOTENV"] = "1"
 os.environ["DATABASE_URL"] = "sqlite://"
 
 from profile_plot import (
-    render_overview_png,
     render_chain_layout,
+    render_chain_overview_png,
     render_chain_profile,
     render_intensity_2d,
     render_optical_layout,
+    render_overview_png,
     render_profile,
     render_scan_1d,
     render_scan_2d,
@@ -536,6 +537,7 @@ def execute_chain(graph, output=None):
     run_id = uuid4().hex
     destination = root / f"chain-{run_id}"
     receiver_files = {}
+    receiver_payloads = []
     with TemporaryDirectory(dir=root, prefix=".beamweft-") as stage:
         folder = Path(stage) / "run"
         folder.mkdir()
@@ -560,6 +562,7 @@ def execute_chain(graph, output=None):
                         data = receiver_intensity(session, case_id, chain_id, chain_run["id"], uid)
                     except Exception:
                         continue
+                    receiver_payloads.append(data)
                     fname = f"receiver-{uid}.json"
                     save_json(data, folder / fname)
                     receiver_files[f"receiver_{uid}"] = fname
@@ -585,6 +588,10 @@ def execute_chain(graph, output=None):
         if chain_prof:
             (folder / "chain_profile.svg").write_text(chain_prof, encoding="utf-8")
             artifacts["chain_profile"] = "chain_profile.svg"
+        chain_ov = render_chain_overview_png(saved_chain["graph"], chain_run, receiver_payloads, theme="dark")
+        if chain_ov:
+            (folder / "chain_overview.png").write_bytes(chain_ov)
+            artifacts["chain_overview"] = "chain_overview.png"
         folder.rename(destination)
 
     nodes_summary = []
@@ -619,7 +626,7 @@ def render_artifacts(source, kind="auto", theme="light", title=None, output=None
     if theme_key not in {"light", "dark"}:
         raise ValueError("Theme must be 'light' or 'dark'.")
     kind_key = str(kind or "auto").strip().lower()
-    valid_kinds = {"auto", "layout", "profile", "overview", "scan", "study_chart", "intensity_2d", "chain_layout", "chain_profile"}
+    valid_kinds = {"auto", "layout", "profile", "overview", "scan", "study_chart", "intensity_2d", "chain_layout", "chain_profile", "chain_overview"}
     if kind_key not in valid_kinds:
         raise ValueError(f"Unknown render kind '{kind}'. Choose one of: {sorted(valid_kinds)}")
 
@@ -710,6 +717,12 @@ def render_artifacts(source, kind="auto", theme="light", title=None, output=None
             if svg_txt:
                 (out_dir / "chain_profile.svg").write_text(svg_txt, encoding="utf-8")
                 written["chain_profile"] = str(out_dir / "chain_profile.svg")
+        if kind_key in {"auto", "chain_overview"}:
+            recs = [json.loads(rf.read_text(encoding="utf-8-sig")) for rf in sorted(base_dir.glob("receiver-*.json"))]
+            png = render_chain_overview_png(chain, run, recs, theme=theme_key, title=title)
+            if png:
+                (out_dir / "chain_overview.png").write_bytes(png)
+                written["chain_overview"] = str(out_dir / "chain_overview.png")
         if kind_key in {"auto", "intensity_2d"}:
             for rec_file in sorted(base_dir.glob("receiver-*.json")):
                 rec_data = json.loads(rec_file.read_text(encoding="utf-8-sig"))
@@ -846,7 +859,7 @@ def main():
     ch.add_argument("--output", type=Path)
     rn = commands.add_parser("render", help="Render SVG/PNG optical figures from a saved run directory or JSON artifact")
     rn.add_argument("source", type=Path)
-    rn.add_argument("--kind", default="auto", choices=("auto", "layout", "profile", "overview", "scan", "study_chart", "intensity_2d", "chain_layout", "chain_profile"))
+    rn.add_argument("--kind", default="auto", choices=("auto", "layout", "profile", "overview", "scan", "study_chart", "intensity_2d", "chain_layout", "chain_profile", "chain_overview"))
     rn.add_argument("--theme", default="light", choices=("light", "dark"))
     rn.add_argument("--title", default=None)
     rn.add_argument("--output", type=Path)

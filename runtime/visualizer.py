@@ -1875,3 +1875,278 @@ def render_overview_png(project: dict, analysis: dict, *, theme: str = "light", 
         fig.savefig(buf, format="png", dpi=dpi)
         plt.close(fig)
     return buf.getvalue()
+
+
+# =============================================================================
+# 9. Full-Chain Report Overview PNG (multi-section schematic + w(z) + 2D spot)
+# =============================================================================
+def render_chain_overview_png(graph: dict, chain_run: dict, receivers: list[dict] | None = None, *,
+                              theme: str = "dark", title: str | None = None, lang: str = "zh",
+                              dpi: int = 200) -> bytes | None:
+    """High-resolution 3-panel report PNG for a multi-section SystemChain:
+    Top: unfolded multi-section optical bench with spectral-colored envelopes.
+    Bottom-left: multi-wavelength axial beam radius w(z) across all sections.
+    Bottom-right: 2D receiver transverse irradiance heatmap (if available)."""
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from matplotlib import patches as mpatches
+        from matplotlib.gridspec import GridSpec
+    except Exception:
+        return None
+
+    layouts, offsets, total_z = _chain_layout_offsets(graph)
+    if not layouts:
+        return None
+    tk = theme_tokens(theme)
+    segments = (chain_run.get("spatial") or {}).get("segments") or []
+
+    # Collect global-z spatial traces grouped cleanly by wavelength & channel
+    traces = []
+    max_r = 0.05
+    for seg in segments:
+        off = offsets.get(seg.get("node_uid"), 0.0)
+        wl = seg.get("wavelength_nm")
+        basis = str(seg.get("basis") or "")
+        pts_t, pts_s = [], []
+        for s in seg.get("samples") or []:
+            z = off + float(s.get("z_mm") or 0.0)
+            rad = s.get("radii_mm")
+            if isinstance(rad, dict) and rad.get("tangential") is not None:
+                rt = float(rad["tangential"])
+                rs = float(rad.get("sagittal") or rt)
+            elif s.get("radius_mm") is not None:
+                rt = rs = float(s["radius_mm"])
+            else:
+                continue
+            if math.isfinite(rt) and math.isfinite(rs):
+                pts_t.append((z, rt))
+                pts_s.append((z, rs))
+                max_r = max(max_r, rt, rs)
+        if len(pts_t) >= 2:
+            traces.append({
+                "node_uid": seg.get("node_uid"),
+                "channel": str(seg.get("channel_uid") or "beam"),
+                "wl": float(wl) if wl else None,
+                "basis": basis,
+                "pts_t": pts_t,
+                "pts_s": pts_s,
+            })
+
+    # Pick first valid 2D receiver raster if supplied
+    rec_spec = None
+    rec_data = None
+    for item in (receivers or []):
+        sp = extract_raster_2d(item)
+        if sp is not None:
+            rec_spec = sp
+            rec_data = item
+            break
+
+    # Extract key scalar telemetry from chain nodes for subtitle
+    telem = [f"{len(layouts)} 段光路", f"{len(graph.get('nodes') or [])} 个计算节点"]
+    for step in chain_run.get("nodes") or []:
+        outs = step.get("outputs") or {}
+        if "pump_power_w" in outs and isinstance(outs["pump_power_w"], dict) and outs["pump_power_w"].get("value"):
+            telem.append(f"Pump {float(outs['pump_power_w']['value']):.3g} W")
+        if "energy_j" in outs and isinstance(outs["energy_j"], dict) and outs["energy_j"].get("value"):
+            ej = float(outs["energy_j"]["value"])
+            telem.append(f"UV {ej * 1e6:.4g} µJ" if ej < 1e-3 else f"UV {ej * 1e3:.4g} mJ")
+        if "average_power_w" in outs and isinstance(outs["average_power_w"], dict) and outs["average_power_w"].get("value"):
+            pw = float(outs["average_power_w"]["value"])
+            telem.append(f"Avg {pw * 1e3:.4g} mW" if pw < 1.0 else f"Avg {pw:.4g} W")
+
+    unit_k, unit = _radius_unit(max_r)
+    heading = title or graph.get("title") or "BeamWeft Full-Chain Optical System"
+
+    # Build piecewise visual coordinate map across all sections for crisp element separation
+    all_placed = []
+    for node in layouts:
+        off = offsets[node["uid"]]
+        elems = ((node.get("project") or {}).get("system") or {}).get("elements") or []
+        for el, za, zb in _element_positions(elems):
+            all_placed.append((node["uid"], el, off + za, off + zb))
+    zb_map, xb_map, _ = _visual_breakpoints(
+        [(el, za, zb) for _, el, za, zb in all_placed],
+        0.0, total_z, 100.0, medium_px=4.8, space_px=2.6,
+    )
+
+    def X(z):
+        return np.interp(z, zb_map, xb_map)
+
+    bg_fig = "#070b0a" if theme == "dark" else tk["bg"]
+    bg_ax = "#0c1210" if theme == "dark" else tk["panel"]
+    edge_ax = "#22322b" if theme == "dark" else tk["border"]
+    accent_c = "#c7fc63" if theme == "dark" else "#0d826c"
+
+    rc = {
+        "font.sans-serif": ["Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei", "DejaVu Sans"],
+        "axes.unicode_minus": False, "font.size": 10,
+        "axes.facecolor": bg_ax, "figure.facecolor": bg_fig, "savefig.facecolor": bg_fig,
+        "text.color": tk["text"], "axes.labelcolor": tk["text"],
+        "xtick.color": tk["muted"], "ytick.color": tk["muted"],
+        "axes.edgecolor": edge_ax,
+    }
+    with matplotlib.rc_context(rc):
+        fig = plt.figure(figsize=(16.5, 10.4))
+        gs = GridSpec(2, 2, height_ratios=[1.05, 1.15], width_ratios=[1.55, 1.0] if rec_spec else [1.0, 0.001],
+                      hspace=0.28, wspace=0.20, left=0.055, right=0.955, top=0.90, bottom=0.075)
+        fig.suptitle(heading, fontsize=16.5, fontweight="bold", y=0.968, color=tk["text"])
+        fig.text(0.5, 0.928, "  ·  ".join(telem), ha="center", fontsize=10.5, color=accent_c if theme == "dark" else tk["muted"])
+
+        # ---------- Panel 1: Full-Chain Unfolded Optical Bench ----------
+        ax = fig.add_subplot(gs[0, :])
+        ax.set_xlim(-5.5, 105.0)
+        ax.set_ylim(-2.15, 2.55)
+        ax.axis("off")
+        ax.add_patch(mpatches.FancyBboxPatch((-5.0, -2.0), 109.5, 4.45, boxstyle="round,pad=0,rounding_size=0.35",
+                                             fc=bg_ax, ec=edge_ax, lw=1.1, zorder=0))
+
+        # Section frame bands
+        for s_idx, node in enumerate(layouts):
+            off = offsets[node["uid"]]
+            elems = ((node.get("project") or {}).get("system") or {}).get("elements") or []
+            span = max(sum(float(e.get("length_mm") or 0.0) for e in elems), 20.0)
+            sx0, sx1 = float(X(off)) - 1.1, float(X(off + span)) + 1.1
+            band_fc = "#101916" if theme == "dark" else "#f4f7f5"
+            ax.add_patch(mpatches.FancyBboxPatch((sx0, -1.62), sx1 - sx0, 3.55,
+                                                 boxstyle="round,pad=0,rounding_size=0.22",
+                                                 fc=band_fc, ec=edge_ax, lw=0.9, ls="--", alpha=0.85, zorder=1))
+            sec_lbl = str(node.get("label") or node["uid"])
+            ax.text(sx0 + 0.6, -1.52, f"STAGE 0{s_idx + 1} · {sec_lbl}", ha="left", va="bottom",
+                    fontsize=8.8, fontweight="bold", color=accent_c if theme == "dark" else tk["muted"], zorder=2)
+
+        ax.axhline(0, color=tk["grid"], lw=0.9, ls=(0, (6, 4)), zorder=1)
+
+        # Spectral-colored beam envelopes
+        bscale = 0.78 / max_r
+        wl_seen = {}
+        for tr in traces:
+            wl = tr["wl"]
+            col = wavelength_color(wl, theme=theme)
+            lbl = f"{wl:g} nm" if wl else tr["channel"]
+            zs = np.array([p[0] for p in tr["pts_t"]])
+            rs = np.array([p[1] for p in tr["pts_t"]])
+            xs = X(zs)
+            ax.fill_between(xs, -rs * bscale, rs * bscale, color=col, alpha=0.22, lw=0, zorder=2)
+            ax.fill_between(xs, -rs * CORE90 * bscale, rs * CORE90 * bscale, color=col, alpha=0.38, lw=0, zorder=2)
+            kw = {"label": lbl} if lbl not in wl_seen else {}
+            wl_seen[lbl] = col
+            ax.plot(xs, rs * bscale, color=col, lw=1.9, zorder=3, **kw)
+            ax.plot(xs, -rs * bscale, color=col, lw=1.9, zorder=3)
+
+        # Element glyphs & non-overlapping top labels
+        label_req = []
+        for idx, (_, el, za, zb_) in enumerate(all_placed):
+            x0, x1 = float(X(za)), float(X(zb_))
+            kind = el.get("kind")
+            top_y = 0.96
+            if kind == "space" and _is_medium(el) and x1 > x0:
+                ax.add_patch(mpatches.FancyBboxPatch((x0, -0.78), x1 - x0, 1.56,
+                                                     boxstyle="round,pad=0,rounding_size=0.10",
+                                                     fc=tk["crystal_fill"], ec=tk["crystal_stroke"],
+                                                     lw=1.5, alpha=0.78, zorder=4))
+                top_y = 0.78
+            elif kind == "mirror":
+                R = el.get("radius_mm")
+                sag = 0.0 if R is None else (0.45 if float(R) > 0 else -0.45)
+                t = np.linspace(-1, 1, 48)
+                ax.plot(x0 + sag * (1 - t ** 2) * 0.5, t * 0.96, color=tk["mirror"], lw=3.0, solid_capstyle="round", zorder=5)
+            elif kind == "lens":
+                f = el.get("focal_mm")
+                t = np.linspace(-1, 1, 48)
+                bulge = 0.45 if (f is None or float(f) >= 0) else -0.25
+                xr = x0 + 0.1 + bulge * (1 - t ** 2)
+                xl = x0 - 0.1 - bulge * (1 - t ** 2)
+                ax.fill(np.concatenate([xr, xl[::-1]]), np.concatenate([t, t[::-1]]) * 0.88,
+                        fc=tk["lens"], ec=tk["lens"], alpha=0.36, lw=1.5, zorder=5)
+            elif kind in {"thick_lens", "grin"}:
+                w = max(x1 - x0, 0.9)
+                ax.add_patch(mpatches.Rectangle((x0, -0.78), w, 1.56, fc=tk["lens"], ec=tk["lens"], alpha=0.30, lw=1.4, zorder=4))
+                top_y = 0.78
+            elif kind != "space":
+                ax.plot([x0, x0], [-0.88, 0.88], color=tk["aperture"], lw=1.8, ls=(0, (3, 2)), zorder=5)
+                top_y = 0.88
+            if kind != "space" or _is_medium(el):
+                cx = 0.5 * (x0 + x1) if x1 > x0 else x0
+                label_req.append((cx, top_y, [_display_name(el, 15), _element_spec(el, lang)], tk["text"]))
+
+        unit_per_px = 105.0 / (16.5 * 0.90 * 72)
+        widths = [max(_text_width(l[0], 8.6), _text_width(l[-1], 7.8)) * unit_per_px + 1.0 for _, _, l, _ in label_req]
+        levels = _place_levels([(x, w) for (x, _, _, _), w in zip(label_req, widths)], levels=3, gap=0.35)
+        for (x, ty, lines, col), lv in zip(label_req, levels):
+            yl = 1.12 + lv * 0.42
+            lx = min(max(x, 1.5), 98.5)
+            ax.plot([x, lx], [ty + 0.03, yl - 0.04], color=tk["axis"], lw=0.65, ls=(0, (2, 2)), zorder=6)
+            ax.text(lx, yl, "\n".join(lines), ha="center", va="bottom", fontsize=7.8, color=col, zorder=7,
+                    linespacing=1.12, bbox=dict(boxstyle="round,pad=0.22", fc=bg_fig, ec=edge_ax, alpha=0.95))
+
+        if wl_seen:
+            ax.legend(loc="upper right", bbox_to_anchor=(0.99, 0.99), ncol=max(1, len(wl_seen)), fontsize=9.0,
+                      facecolor=bg_fig, edgecolor=edge_ax, frameon=True)
+
+        # ---------- Panel 2 (Bottom-Left): Multi-Wavelength Axial Beam Radius w(z) ----------
+        ax2 = fig.add_subplot(gs[1, 0] if rec_spec else gs[1, :])
+        for _, el, za, zb_ in all_placed:
+            if zb_ - za > 1e-9 and _is_medium(el):
+                ax2.axvspan(za, zb_, color=tk["crystal_fill"], alpha=0.38 if theme == "dark" else 0.7, zorder=0)
+                ax2.text(0.5 * (za + zb_), 0.97, _display_name(el, 12), transform=ax2.get_xaxis_transform(),
+                         ha="center", va="top", fontsize=8.0, color=tk["crystal_stroke"], alpha=0.9)
+        plotted_lbl = set()
+        for tr in traces:
+            wl = tr["wl"]
+            col = wavelength_color(wl, theme=theme)
+            lbl = f"{wl:g} nm" if wl else tr["channel"]
+            zs = np.array([p[0] for p in tr["pts_t"]])
+            rs = np.array([p[1] for p in tr["pts_t"]]) * unit_k
+            kw = {"label": lbl} if lbl not in plotted_lbl else {}
+            plotted_lbl.add(lbl)
+            ax2.plot(zs, rs, color=col, lw=2.5, zorder=4, **kw)
+            ax2.fill_between(zs, 0, rs, color=col, alpha=0.07, zorder=1)
+        ax2.set_xlim(-total_z * 0.015, total_z * 1.015)
+        ax2.set_ylim(0, max_r * unit_k * 1.22)
+        ax2.set_xlabel(_t(lang, "z_axis"), fontsize=10.5)
+        ax2.set_ylabel(f"{_t(lang, 'radius')} ({unit})", fontsize=10.5)
+        ax2.grid(True, ls="--", alpha=0.35, color=tk["grid"])
+        if plotted_lbl:
+            ax2.legend(loc="lower right", bbox_to_anchor=(1.0, 1.02), ncol=min(4, len(plotted_lbl)), fontsize=9.0,
+                       facecolor=bg_ax, edgecolor=edge_ax, frameon=True)
+        ax2.set_title("多波长沿程光束半径 w(z)" if lang == "zh" else "Multi-Wavelength Beam Radius w(z)",
+                      fontsize=12, fontweight="bold", loc="left", pad=10)
+
+        # ---------- Panel 3 (Bottom-Right): 2D Receiver Beam Spot Heatmap ----------
+        if rec_spec is not None:
+            ax3 = fig.add_subplot(gs[1, 1])
+            grid = np.nan_to_num(rec_spec["z"], nan=0.0, posinf=0.0, neginf=0.0)
+            z_min_v, z_max_v = float(grid.min()), float(grid.max())
+            norm = (grid - z_min_v) / (z_max_v - z_min_v if z_max_v > z_min_v else 1.0)
+            rgb = _inferno_rgb(norm if rec_spec["y_down"] else norm[::-1, :])
+            extent = [rec_spec["x_min"], rec_spec["x_max"], rec_spec["y_min"], rec_spec["y_max"]]
+            ax3.imshow(rgb, extent=extent, aspect="equal", interpolation="bilinear")
+            radii = rec_spec.get("radii_mm") or {}
+            centers = rec_spec.get("centers_mm") or {}
+            if isinstance(radii, dict) and radii.get("tangential") and radii.get("sagittal"):
+                ell = mpatches.Ellipse((float(centers.get("tangential") or 0.0), float(centers.get("sagittal") or 0.0)),
+                                       2.0 * float(radii["tangential"]), 2.0 * float(radii["sagittal"]),
+                                       fill=False, edgecolor="#38bdf8", lw=1.6, ls="--")
+                ax3.add_patch(ell)
+            wl_rec = rec_spec.get("wavelength_nm")
+            pw_rec = rec_spec.get("power_w")
+            rw_rec = radii.get("tangential") if isinstance(radii, dict) else None
+            sub3 = []
+            if wl_rec:
+                sub3.append(f"{float(wl_rec):.2f} nm")
+            if rw_rec:
+                sub3.append(f"w = {float(rw_rec) * 1000:.1f} µm" if float(rw_rec) < 2 else f"w = {float(rw_rec):.3g} mm")
+            if pw_rec:
+                sub3.append(f"Peak {float(pw_rec):.4g} W")
+            ax3.set_title(("接收面二维光斑 · " if lang == "zh" else "Receiver 2D Spot · ") + " · ".join(sub3),
+                          fontsize=11, fontweight="bold", loc="left", pad=10)
+            ax3.set_xlabel("x (mm)", fontsize=10)
+            ax3.set_ylabel("y (mm)", fontsize=10)
+
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", dpi=dpi)
+        plt.close(fig)
+    return buf.getvalue()

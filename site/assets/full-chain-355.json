@@ -1,0 +1,1128 @@
+{
+  "title": "手工｜808→1064→532→354.6667 nm 完整工程",
+  "nodes": [
+    {
+      "uid": "oscillator",
+      "label": "808 nm 泵浦与 1064 nm 主动调 Q 腔",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "layout",
+      "project": {
+        "system": {
+          "mode": "standing_wave",
+          "wavelength_nm": 1064.0,
+          "elements": [
+            {
+              "uid": "rear",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "双色平面后镜 HR1064 / HT808",
+              "kind": "mirror",
+              "length_mm": 0.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "before",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "后镜至增益棒",
+              "kind": "space",
+              "length_mm": 4.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "rod",
+              "component_origin": null,
+              "medium_role": "gain",
+              "name": "Nd:YAG 增益棒",
+              "kind": "space",
+              "length_mm": 8.0,
+              "n": 1.82,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "gate_gap",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "增益棒至主动调Q面",
+              "kind": "space",
+              "length_mm": 30.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "gate",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "主动调Q等效参考面",
+              "kind": "matrix",
+              "length_mm": 0.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": [
+                1.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "matrix_s": null
+            },
+            {
+              "uid": "exit_gap",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "主动调Q面至输出镜",
+              "kind": "space",
+              "length_mm": 38.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "output",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "凹面输出镜 OC1064，T=0.30",
+              "kind": "mirror",
+              "length_mm": 0.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": 250.0,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            }
+          ],
+          "input_radius_mm": null,
+          "input_curvature_mm": null,
+          "samples_per_segment": 40,
+          "beam_quality_m2": 1.0
+        },
+        "network": null,
+        "single_pass_power": null,
+        "incident_paths": [
+          {
+            "tangential": {
+              "radius_mm": 0.1,
+              "wavefront": "waist",
+              "curvature_mm": null,
+              "m2": 35.0,
+              "second_moment_radius": false
+            },
+            "sagittal": null,
+            "launch_ray": null,
+            "uid": "pump",
+            "name": "808 nm 光纤耦合泵浦臂",
+            "target_uid": "rear",
+            "through_uid": "rod",
+            "shared_interactions": {
+              "rear": "transmit_thin"
+            },
+            "wavelength_nm": 808.0,
+            "target_n": null,
+            "shared_index_wavelength_nm": 808.0,
+            "elements": [
+              {
+                "uid": "source_gap",
+                "component_origin": null,
+                "medium_role": null,
+                "name": "808源至准直镜",
+                "kind": "space",
+                "length_mm": 25.0,
+                "n": 1.0,
+                "focal_mm": null,
+                "radius_mm": null,
+                "aoi_deg": 0.0,
+                "front_radius_mm": null,
+                "back_radius_mm": null,
+                "gradient_per_mm": 0.0,
+                "matrix_t": null,
+                "matrix_s": null
+              },
+              {
+                "uid": "collimator",
+                "component_origin": null,
+                "medium_role": null,
+                "name": "808泵浦准直透镜",
+                "kind": "lens",
+                "length_mm": 0.0,
+                "n": 1.0,
+                "focal_mm": 25.0,
+                "radius_mm": null,
+                "aoi_deg": 0.0,
+                "front_radius_mm": null,
+                "back_radius_mm": null,
+                "gradient_per_mm": 0.0,
+                "matrix_t": null,
+                "matrix_s": null
+              },
+              {
+                "uid": "relay_gap",
+                "component_origin": null,
+                "medium_role": null,
+                "name": "808准直镜至聚焦镜",
+                "kind": "space",
+                "length_mm": 105.0,
+                "n": 1.0,
+                "focal_mm": null,
+                "radius_mm": null,
+                "aoi_deg": 0.0,
+                "front_radius_mm": null,
+                "back_radius_mm": null,
+                "gradient_per_mm": 0.0,
+                "matrix_t": null,
+                "matrix_s": null
+              },
+              {
+                "uid": "focus",
+                "component_origin": null,
+                "medium_role": null,
+                "name": "808泵浦聚焦透镜",
+                "kind": "lens",
+                "length_mm": 0.0,
+                "n": 1.0,
+                "focal_mm": 80.0,
+                "radius_mm": null,
+                "aoi_deg": 0.0,
+                "front_radius_mm": null,
+                "back_radius_mm": null,
+                "gradient_per_mm": 0.0,
+                "matrix_t": null,
+                "matrix_s": null
+              },
+              {
+                "uid": "to_cavity",
+                "component_origin": null,
+                "medium_role": null,
+                "name": "808聚焦镜至双色后镜",
+                "kind": "space",
+                "length_mm": 73.80359072050643,
+                "n": 1.0,
+                "focal_mm": null,
+                "radius_mm": null,
+                "aoi_deg": 0.0,
+                "front_radius_mm": null,
+                "back_radius_mm": null,
+                "gradient_per_mm": 0.0,
+                "matrix_t": null,
+                "matrix_s": null
+              }
+            ],
+            "source_note": "808 nm泵浦源指称端面等效半径0.1 mm、M²=35，名义发射25 W。M²等效传播不含对实际泵浦横向剖面的约束。",
+            "downstream": [
+              {
+                "target_uid": "before",
+                "n": 1.0
+              },
+              {
+                "target_uid": "rod",
+                "n": 1.821154207162292
+              }
+            ],
+            "power_budget": {
+              "wavelength_nm": 808.0,
+              "input_w": {
+                "low": 26.0,
+                "high": null,
+                "basis": "assumed",
+                "source": "名义泵浦器件发射功率。"
+              },
+              "stages": [
+                {
+                  "scope": "arm",
+                  "element_uid": "source_gap",
+                  "law": {
+                    "mode": "net",
+                    "retained": {
+                      "low": 1.0,
+                      "high": null,
+                      "basis": "assumed",
+                      "source": "该级透过率按理想名义值。"
+                    }
+                  }
+                },
+                {
+                  "scope": "arm",
+                  "element_uid": "collimator",
+                  "law": {
+                    "mode": "net",
+                    "retained": {
+                      "low": 0.8,
+                      "high": null,
+                      "basis": "assumed",
+                      "source": "泵浦臂总透过率名义值，集中记在准直镜；损失为未分配，不计入增益棒热源。"
+                    }
+                  }
+                },
+                {
+                  "scope": "arm",
+                  "element_uid": "relay_gap",
+                  "law": {
+                    "mode": "net",
+                    "retained": {
+                      "low": 1.0,
+                      "high": null,
+                      "basis": "assumed",
+                      "source": "该级透过率按理想名义值。"
+                    }
+                  }
+                },
+                {
+                  "scope": "arm",
+                  "element_uid": "focus",
+                  "law": {
+                    "mode": "net",
+                    "retained": {
+                      "low": 1.0,
+                      "high": null,
+                      "basis": "assumed",
+                      "source": "该级透过率按理想名义值。"
+                    }
+                  }
+                },
+                {
+                  "scope": "arm",
+                  "element_uid": "to_cavity",
+                  "law": {
+                    "mode": "net",
+                    "retained": {
+                      "low": 1.0,
+                      "high": null,
+                      "basis": "assumed",
+                      "source": "该级透过率按理想名义值。"
+                    }
+                  }
+                },
+                {
+                  "scope": "host",
+                  "element_uid": "rear",
+                  "interaction": "transmit_thin",
+                  "law": {
+                    "mode": "net",
+                    "retained": {
+                      "low": 1.0,
+                      "high": null,
+                      "basis": "assumed",
+                      "source": "该级透过率按理想名义值。"
+                    }
+                  }
+                },
+                {
+                  "scope": "host",
+                  "element_uid": "before",
+                  "law": {
+                    "mode": "net",
+                    "retained": {
+                      "low": 1.0,
+                      "high": null,
+                      "basis": "assumed",
+                      "source": "该级透过率按理想名义值。"
+                    }
+                  }
+                },
+                {
+                  "scope": "host",
+                  "element_uid": "rod",
+                  "law": {
+                    "mode": "bulk",
+                    "entry": {
+                      "low": 1.0,
+                      "high": null,
+                      "basis": "assumed",
+                      "source": ""
+                    },
+                    "exit": {
+                      "low": 1.0,
+                      "high": null,
+                      "basis": "assumed",
+                      "source": ""
+                    },
+                    "alpha_per_mm": {
+                      "low": 0.2878231366242557,
+                      "high": null,
+                      "basis": "calculated",
+                      "source": "名义8 mm杆内吸收90%，α=-ln(0.1)/8 mm。"
+                    },
+                    "internal_t": null,
+                    "reference_mm": null,
+                    "internal_loss_is_absorption": false
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "observation_planes": [
+          {
+            "position_reference": "element_depth",
+            "uid": "rod_center",
+            "name": "Nd:YAG棒中心的信号及泵浦配准面",
+            "target_uid": "rod",
+            "depth_mm": 4.0
+          },
+          {
+            "position_reference": "element_depth",
+            "uid": "signal_exit",
+            "name": "出光镜参考面",
+            "target_uid": "output",
+            "depth_mm": 0.0
+          }
+        ],
+        "title": "808 nm 泵浦与 1064 nm 主动调 Q 腔",
+        "parts": [],
+        "assemblies": [],
+        "assumptions": [
+          "轴上理想808泵浦；薄透镜焦距是808 nm工况；口径为全宽。",
+          "808从后镜透射按零厚度面处理，不含镜片基底和色差；泵浦臂总透过80%及杆吸收90%是设定的工况。",
+          "冷腔几何及泵浦光线与功率在当前模型中。开关损耗、输出镜透过率、热边界、入口泵浦功率及等效泵浦半径由独立光热研究显式输入。",
+          "倍频和和频由各自的已关联研究计算；没有把外部晶体或接收器在本冷腔模型中表示为自动生成波长或功率的器件。",
+          "为读取棒中心的未裁切ABCD等效光束半径而移除参考模型中的3个硬孔径；实际名义孔径请查看manual-layout.json。不能据此声称得到衍射场、截光或非高斯实测分布。"
+        ],
+        "notes": "只用作热工况的0.32 mm等效泵浦宽度参考。实际工程的标称口径和功率采用manual-layout.json。",
+        "component_context": {}
+      }
+    },
+    {
+      "uid": "pump",
+      "label": "泵浦预算与照明尺寸",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "study",
+      "method": "pump_budget_operating_points",
+      "provider": "BeamWeft",
+      "version": "1",
+      "section": "oscillator",
+      "inputs": {
+        "relative_factors": [
+          0.75,
+          1,
+          1.25
+        ],
+        "scan_basis": "等光斑、常吸收的源功率比例扫描，均从冻结工程的增益棒外侧入面采样。",
+        "beam_registration": "808 nm 入射臂在同一 Nd:YAG 棒心，近轴圆对称等效宽度。",
+        "beam_radius_model": "calibrated_gaussian_equivalent",
+        "equivalent_radius_basis": "在同一棒心采用经工程近轴传播得到的圆对称 1/e² 等效宽度作为高斯热源的条件近似。"
+      },
+      "connections": {}
+    },
+    {
+      "uid": "thermal",
+      "label": "光热与主动调 Q",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "study",
+      "method": "scan_bound_thermal_cavity",
+      "provider": "BeamWeft",
+      "version": "1",
+      "section": "oscillator",
+      "inputs": {
+        "gain_uid": "rod",
+        "conditions": {
+          "operation": "active_q",
+          "output_transmission": 0.3,
+          "group_index": 1.84,
+          "pump_yield": 0.95,
+          "emission_cm2": 2.8e-19,
+          "lifetime_us": 230,
+          "roundtrip_passive_loss": 0.02,
+          "fluorescence_escape_fraction": 0.85,
+          "repetition_rate_hz": 10000,
+          "q_open_loss": 0.01,
+          "q_closed_loss": 0.99,
+          "q_opening_ns": 5,
+          "q_hold_open_ns": 450,
+          "q_closing_ns": 5,
+          "max_iterations": 18,
+          "relative_tolerance": 0.0005,
+          "rod_radius_mm": 1.5,
+          "conductivity_w_mk": 14,
+          "cooling_w_m2k": 5000,
+          "coolant_k": 293.15,
+          "dn_dt_per_k": 7.3e-06,
+          "expansion_per_k": 7.8e-06,
+          "stress_optic_per_k": 0,
+          "basis": "条件试验。泵浦数据来自所连接同一工程的光路预算和等效半径。冷却按均匀侧壁对流，棒端自由。"
+        }
+      },
+      "connections": {}
+    },
+    {
+      "uid": "converter",
+      "label": "腔外 KTP → LBO 及紫外分离平面",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "layout",
+      "project": {
+        "system": {
+          "mode": "single_pass",
+          "wavelength_nm": 1064.0,
+          "elements": [
+            {
+              "uid": "launch",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "输出镜至偏振配准面",
+              "kind": "space",
+              "length_mm": 25.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "polarizer",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "线偏振与 KTP 本征轴配准",
+              "kind": "matrix",
+              "length_mm": 0.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": [
+                1.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "matrix_s": null
+            },
+            {
+              "uid": "ktp",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "KTP 二倍频晶体",
+              "kind": "space",
+              "length_mm": 10.0,
+              "n": 1.8296,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "relay",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "共线双色中继段",
+              "kind": "space",
+              "length_mm": 28.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "lbo",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "LBO 和频晶体",
+              "kind": "space",
+              "length_mm": 10.0,
+              "n": 1.5648,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "post",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "紫外输出参考段",
+              "kind": "space",
+              "length_mm": 1.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            }
+          ],
+          "input_radius_mm": 0.5,
+          "input_curvature_mm": null,
+          "samples_per_segment": 40,
+          "beam_quality_m2": 1.0
+        },
+        "network": null,
+        "single_pass_power": null,
+        "incident_paths": [
+          {
+            "tangential": {
+              "radius_mm": null,
+              "wavefront": "unknown",
+              "curvature_mm": null,
+              "m2": null,
+              "second_moment_radius": false
+            },
+            "sagittal": null,
+            "launch_ray": null,
+            "uid": "uv_wave",
+            "name": "LBO 生成的紫外通道",
+            "target_uid": "post",
+            "through_uid": "post",
+            "shared_interactions": {},
+            "wavelength_nm": 354.6666666666667,
+            "target_n": 1.0,
+            "shared_index_wavelength_nm": 354.6666666666667,
+            "elements": [],
+            "source_note": "紫外功率由 LBO 非线性输出波形提供。",
+            "downstream": [],
+            "power_budget": null
+          }
+        ],
+        "observation_planes": [
+          {
+            "position_reference": "element_depth",
+            "uid": "input",
+            "name": "晶体组件入口",
+            "target_uid": "launch",
+            "depth_mm": 0.0
+          },
+          {
+            "position_reference": "element_depth",
+            "uid": "ktp_front",
+            "name": "KTP 前端",
+            "target_uid": "ktp",
+            "depth_mm": 0.0
+          },
+          {
+            "position_reference": "element_depth",
+            "uid": "lbo_front",
+            "name": "LBO 前端",
+            "target_uid": "lbo",
+            "depth_mm": 0.0
+          },
+          {
+            "position_reference": "element_depth",
+            "uid": "relay_exit",
+            "name": "LBO 后紫外接口",
+            "target_uid": "post",
+            "depth_mm": 1.0
+          }
+        ],
+        "title": "腔外 KTP → LBO 及紫外分离平面",
+        "parts": [],
+        "assemblies": [],
+        "assumptions": [
+          "几何路径用于位置与参考面，双折射走离和完整空间相位未计算。共同有效面积为独立条件假设。"
+        ],
+        "notes": "",
+        "component_context": {}
+      }
+    },
+    {
+      "uid": "drive",
+      "label": "正交偏振投影",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "study",
+      "method": "prepare_crystal_drive",
+      "provider": "BeamWeft",
+      "version": "1",
+      "section": "converter",
+      "inputs": {
+        "projection": {
+          "source": "fundamental",
+          "x_channel": "ir_o",
+          "y_channel": "ir_e",
+          "angle_deg": 45
+        },
+        "basis": "1064 nm腔输出采用理想单线偏振、在KTP两正交本征轴之间按45°等功率投影；保留原周期时间网格，瞬时相位在准连续包络定义下不另加延迟。"
+      },
+      "connections": {}
+    },
+    {
+      "uid": "ktp_direction",
+      "label": "KTP 本征轴",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "study",
+      "method": "crystal_directional_conversion",
+      "provider": "BeamWeft",
+      "version": "1",
+      "section": "converter",
+      "inputs": {
+        "configuration": "ktp_1064_type_ii",
+        "temperature_c": 20,
+        "first_nm": 1064,
+        "second_nm": 1064,
+        "first_w": 0.5,
+        "second_w": 0.5,
+        "sum_seed_w": 0,
+        "effective_area_mm2": 0.7853981633974483,
+        "first_loss_per_mm": 0,
+        "second_loss_per_mm": 0,
+        "sum_loss_per_mm": 0
+      },
+      "connections": {}
+    },
+    {
+      "uid": "lbo_direction",
+      "label": "LBO 本征轴",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "study",
+      "method": "crystal_directional_conversion",
+      "provider": "BeamWeft",
+      "version": "1",
+      "section": "converter",
+      "inputs": {
+        "configuration": "lbo_1064_532_type_ii",
+        "temperature_c": 20,
+        "first_nm": 1064,
+        "second_nm": 532,
+        "first_w": 0.5,
+        "second_w": 0.5,
+        "sum_seed_w": 0,
+        "effective_area_mm2": 0.7853981633974483,
+        "first_loss_per_mm": 0,
+        "second_loss_per_mm": 0,
+        "sum_loss_per_mm": 0
+      },
+      "connections": {}
+    },
+    {
+      "uid": "ktp_pulse",
+      "label": "倍频后的真实波形",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "study",
+      "method": "resolved_crystal_pulse",
+      "provider": "BeamWeft",
+      "version": "1",
+      "section": "converter",
+      "inputs": {
+        "ports": [
+          "ir_o",
+          "ir_e",
+          "green"
+        ],
+        "full_period_ns": 100000,
+        "quasi_cw_basis": "数纳秒调Q包络；以相位匹配KTP的z偏振接收ir_o，xy面本征偏振接收ir_e；按规定的等效共同横截面无损同轴重叠，忽略群延迟及走离，生成green。"
+      },
+      "connections": {}
+    },
+    {
+      "uid": "lbo_pulse",
+      "label": "和频后的真实波形",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "study",
+      "method": "resolved_crystal_pulse",
+      "provider": "BeamWeft",
+      "version": "1",
+      "section": "converter",
+      "inputs": {
+        "ports": [
+          "ir_o",
+          "green",
+          "uv"
+        ],
+        "full_period_ns": 100000,
+        "quasi_cw_basis": "数纳秒调Q包络；理想无损同轴中继将KTP残余ir_o映射为LBO的x本征偏振，将green映射到LBO的yz面本征偏振；ir_e直通无互作；不计群延迟和走离。"
+      },
+      "connections": {}
+    },
+    {
+      "uid": "uv",
+      "label": "354.7 nm 接收支路",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "layout",
+      "project": {
+        "system": {
+          "mode": "single_pass",
+          "wavelength_nm": 354.6666666666667,
+          "elements": [
+            {
+              "uid": "uv_flight",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "滤片前自由传播",
+              "kind": "space",
+              "length_mm": 18.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "uv_filter",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "波长选择滤片",
+              "kind": "matrix",
+              "length_mm": 0.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": [
+                1.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "matrix_s": null
+            },
+            {
+              "uid": "uv_end",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "滤片至接收面",
+              "kind": "space",
+              "length_mm": 12.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            }
+          ],
+          "input_radius_mm": 0.5,
+          "input_curvature_mm": null,
+          "samples_per_segment": 40,
+          "beam_quality_m2": 1.0
+        },
+        "network": null,
+        "single_pass_power": {
+          "wavelength_nm": 354.6666666666667,
+          "input_w": {
+            "low": 1.0,
+            "high": null,
+            "basis": "assumed",
+            "source": "归一化预算；实际波形功率由上游连接提供。"
+          },
+          "stages": [
+            {
+              "scope": "host",
+              "element_uid": "uv_flight",
+              "law": {
+                "mode": "net",
+                "retained": {
+                  "low": 1.0,
+                  "high": null,
+                  "basis": "assumed",
+                  "source": "带内透过率条件估计，未作器件实测。"
+                }
+              }
+            },
+            {
+              "scope": "host",
+              "element_uid": "uv_filter",
+              "law": {
+                "mode": "net",
+                "retained": {
+                  "low": 0.86,
+                  "high": null,
+                  "basis": "assumed",
+                  "source": "带内透过率条件估计，未作器件实测。"
+                }
+              }
+            },
+            {
+              "scope": "host",
+              "element_uid": "uv_end",
+              "law": {
+                "mode": "net",
+                "retained": {
+                  "low": 1.0,
+                  "high": null,
+                  "basis": "assumed",
+                  "source": "带内透过率条件估计，未作器件实测。"
+                }
+              }
+            }
+          ]
+        },
+        "incident_paths": [],
+        "observation_planes": [
+          {
+            "position_reference": "element_depth",
+            "uid": "uv_entrance",
+            "name": "接收路径入口",
+            "target_uid": "uv_flight",
+            "depth_mm": 0.0
+          },
+          {
+            "position_reference": "element_depth",
+            "uid": "uv_detector",
+            "name": "接收面",
+            "target_uid": "uv_end",
+            "depth_mm": 12.0
+          }
+        ],
+        "title": "354.7 nm 接收支路",
+        "parts": [],
+        "assemblies": [],
+        "assumptions": [
+          "接收光束空间半径为示意输入；读数用于已配准的全口径功率预算。"
+        ],
+        "notes": "",
+        "component_context": {}
+      }
+    },
+    {
+      "uid": "uv_read",
+      "label": "指定通道的接收波形",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "study",
+      "method": "waveform_receiver_readout",
+      "provider": "BeamWeft",
+      "version": "1",
+      "section": "uv",
+      "inputs": {
+        "channel_uid": "uv",
+        "wavelength_nm": 354.6666666666667,
+        "plane_uid": "uv_detector",
+        "path_uid": "primary",
+        "transfer": "passive_path",
+        "full_period_ns": 100000,
+        "registration": "上游同方向目标通道在此前端路径源面入射，沿同一全口径路径和原时基传播，过滤只按冻结实物预算。"
+      },
+      "connections": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "oscillator",
+      "from_port": "v1/pump/host/rod/pump_budget",
+      "to_node": "pump",
+      "to_input": "budget",
+      "registration": "同一泵浦臂，同一棒入面和体吸收。"
+    },
+    {
+      "from_node": "oscillator",
+      "from_port": "station-v3/rod_center/pump/beam",
+      "to_node": "pump",
+      "to_input": "beam",
+      "registration": "同一冻结工程的棒心，T/S 同轴等效宽度。"
+    },
+    {
+      "from_node": "oscillator",
+      "from_port": "v1/layout",
+      "to_node": "thermal",
+      "to_input": "layout",
+      "registration": "实际保存的驻波腔和棒标识。"
+    },
+    {
+      "from_node": "pump",
+      "from_port": "pump",
+      "to_node": "thermal",
+      "to_input": "pump",
+      "registration": "同一修订、同一泵浦臂、同一增益棒。"
+    },
+    {
+      "from_node": "thermal",
+      "from_port": "rows.1.power_waveform",
+      "to_node": "drive",
+      "to_input": "waveform",
+      "registration": "名义泵浦点1064 nm 完整周期；同轴入晶体。"
+    },
+    {
+      "from_node": "converter",
+      "from_port": "v1/primary/element/ktp/length",
+      "to_node": "ktp_direction",
+      "to_input": "length_mm",
+      "registration": "同一可编辑 KTP 晶体实际轴向厚度。"
+    },
+    {
+      "from_node": "converter",
+      "from_port": "v1/primary/element/lbo/length",
+      "to_node": "lbo_direction",
+      "to_input": "length_mm",
+      "registration": "同一可编辑 LBO 晶体实际轴向厚度。"
+    },
+    {
+      "from_node": "drive",
+      "from_port": "waveform",
+      "to_node": "ktp_pulse",
+      "to_input": "waveform",
+      "registration": "ir_o 和 ir_e 分别沿 KTP 正交本征轴。"
+    },
+    {
+      "from_node": "ktp_direction",
+      "from_port": "resolved_model",
+      "to_node": "ktp_pulse",
+      "to_input": "resolved_model",
+      "registration": "同一晶体坐标、方向和材料条件。"
+    },
+    {
+      "from_node": "ktp_pulse",
+      "from_port": "waveform",
+      "to_node": "lbo_pulse",
+      "to_input": "waveform",
+      "registration": "使用实际剩余 ir_o (1064) 与 green (532)，保持时域及偏振，ir_e 旁路。"
+    },
+    {
+      "from_node": "lbo_direction",
+      "from_port": "resolved_model",
+      "to_node": "lbo_pulse",
+      "to_input": "resolved_model",
+      "registration": "同一 LBO 晶轴、温度和厚度。"
+    },
+    {
+      "from_node": "lbo_pulse",
+      "from_port": "waveform",
+      "to_node": "uv_read",
+      "to_input": "waveform",
+      "registration": "上游同一实际完整时间网格，按唯一频率/偏振通道连接。"
+    },
+    {
+      "from_node": "uv",
+      "from_port": "v1/layout",
+      "to_node": "uv_read",
+      "to_input": "layout",
+      "registration": "冻结的滤片、路径与实际接收面。"
+    }
+  ],
+  "physical_links": [
+    {
+      "from": {
+        "node": "oscillator",
+        "path_uid": "primary",
+        "plane_uid": "signal_exit"
+      },
+      "to": {
+        "node": "converter",
+        "path_uid": "primary",
+        "plane_uid": "input"
+      },
+      "basis": "输出镜外侧基频参考面与腔外输入轴重合。"
+    },
+    {
+      "from": {
+        "node": "converter",
+        "path_uid": "uv_wave",
+        "plane_uid": "relay_exit"
+      },
+      "to": {
+        "node": "uv",
+        "path_uid": "primary",
+        "plane_uid": "uv_entrance"
+      },
+      "basis": "前级出射面和接收路径入面同波长共轴配准。"
+    }
+  ],
+  "metadata": {
+    "evidence": "",
+    "assumptions": ""
+  }
+}

@@ -3,86 +3,152 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101e21">
-  <meta name="description" content="BeamWeft Agent Toolkit 将近轴光学仿真、光束传播绘图和可复算工程交付接入你使用的 Agent。查看部署指南、示例结果与授权方式。">
-  <meta property="og:title" content="BeamWeft 光学仿真 Agent 工具包">
-  <meta property="og:description" content="用自己的 Agent 运行光学仿真，带走模型、曲线和可复算的工程。">
+  <meta name="theme-color" content="#050807">
+  <meta name="description" content="BeamWeft Agent Toolkit 0.3：将 51 项确定性激光物理求解器、808→355 nm 多段非线性全链路与出版级光学可视化接入 Antigravity、Codex、Claude Code 等任意 AI Agent。">
+  <meta property="og:title" content="BeamWeft Agent Toolkit 0.3 · 激光光学仿真 AI 工具箱">
+  <meta property="og:description" content="51 项确定性激光物理求解器 + 11 项 MCP/CLI 工具 + 全链路非线性三维/二维出图，一键接入你的 AI Agent。">
   <meta property="og:type" content="website">
-  <title>光学仿真 Agent 工具包 · BeamWeft</title>
+  <title>BeamWeft Agent Toolkit · 激光光学仿真 AI 工具箱</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./site.css">
   <script defer src="./site.js"></script>
 </head>
 <body id="top">
   <header class="masthead"><div class="wrap masthead-inner">
-    <a class="brand" href="#top" aria-label="BeamWeft"><i aria-hidden="true"></i>BeamWeft</a>
-    <nav aria-label="页面导航"><a href="#setup" data-t="setup">安装与配置</a><a href="#example" data-t="output">示例结果</a><a href="#license" data-t="license">授权</a></nav>
+    <a class="brand" href="#top" aria-label="BeamWeft"><i aria-hidden="true"></i><span>BeamWeft</span><small class="brand-tag" lang="en">TOOLKIT 0.3</small></a>
+    <nav aria-label="页面导航"><a href="#example" data-t="output">全链路样例</a><a href="#setup" data-t="setup">部署配置</a><a href="#license" data-t="license">购买与授权</a></nav>
     <button class="language" type="button" id="language" aria-label="Switch to English" lang="en">EN</button>
   </div></header>
+
   <main>
     <section class="hero" aria-labelledby="title">
-      <img src="./assets/optics.webp" class="hero-photo" alt="">
+      <div class="hero-media" aria-hidden="true">
+        <img src="./assets/optics.webp" class="hero-photo" alt="">
+        <div class="hero-grid-overlay"></div>
+        <div class="laser-beam-line"></div>
+      </div>
       <div class="wrap hero-body">
-        <p class="product-name" lang="en">BeamWeft Agent Toolkit</p>
-        <h1 id="title" data-t="title">光学仿真 Agent 工具包</h1>
-        <p class="lead" data-t="lead">在熟悉的 Agent 里描述实验目标，运行近轴光学计算，获得光束曲线和可复算的工程。</p>
-        <div class="actions"><a class="button primary" href="#setup"><span data-t="choose">选择我的 Agent</span><span aria-hidden="true">↓</span></a><a class="hero-link" href="#example"><span data-t="seeOutput">查看一次计算</span> ↗</a></div>
+        <p class="product-name" lang="en"><span class="pulse-dot" aria-hidden="true"></span>HSLTECH // BEAMWEFT AGENT TOOLKIT 0.3</p>
+        <h1 id="title" data-t="title">给你的 AI Agent 装上确定性激光物理引擎</h1>
+        <p class="lead" data-t="lead">把任务书、器件 PDF、库存表和相机光斑图丢进文件夹——宿主 Agent 自主编排 51 项确定性物理求解器，从 808 nm 泵浦到 355 nm 紫外接收面一次算通，直接交付出版级光路总图、二维光斑热图与可编辑 .beamweft 工程。</p>
+        <div class="actions">
+          <a class="button primary" href="#setup"><span data-t="choose">一键接入我的 Agent</span><span aria-hidden="true">↓</span></a>
+          <a class="button ghost" href="#example"><span data-t="seeOutput">查看 808→355 nm 全链路实算</span><span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <div class="telemetry-strip">
+        <div class="wrap telemetry-grid">
+          <div class="telem-item"><strong lang="en">51</strong><span data-t="statSolvers">确定性物理求解器</span></div>
+          <div class="telem-item"><strong lang="en">11</strong><span data-t="statTools">MCP / CLI 对称工具</span></div>
+          <div class="telem-item"><strong lang="en">≤ 8×10⁻¹⁶</strong><span data-t="statPrecision">reZonator 2 双精度对拍</span></div>
+          <div class="telem-item"><strong lang="en">100%</strong><span data-t="statOffline">本地离线算力与验签</span></div>
+        </div>
       </div>
     </section>
-    <div class="wrap page-grid">
-      <section id="setup" aria-labelledby="setup-title">
-        <h2 id="setup-title" data-t="setup">安装与配置</h2>
-        <p id="load-status" role="status" data-t="loading">正在读取发行信息…</p>
-        <button type="button" class="outline" id="retry" hidden data-t="retry">重新读取</button>
-        <div id="installer" hidden>
-          <div class="tabs" role="tablist" aria-labelledby="setup-title" id="host-tabs"></div>
-          <section class="host-panel" id="host-panel" role="tabpanel">
-            <div class="panel-heading"><div><p class="mode" id="mode"></p><h3 id="host-name"></h3></div><button type="button" class="button dark" id="agent-copy" data-t="copyAgent">复制给 Agent</button></div>
-            <p id="host-instructions"></p>
-            <div class="terminal">
-              <div class="terminal-row"><span>PowerShell</span><button type="button" id="command-copy" data-t="copyCommand">复制命令</button></div>
-              <pre tabindex="0"><code id="command"></code></pre>
-            </div>
-            <p class="requirements" id="requirements"></p>
-            <div class="first-run">
-              <h4 data-t="firstRun">安装后，试着问</h4>
-              <blockquote id="prompt" data-t="prompt">用 BeamWeft 跑一次随包的高斯光束传播示例。给我光束半径曲线、末端读数，以及能重新计算的模型。</blockquote>
-              <button type="button" class="text-button" id="prompt-copy" data-t="copyPrompt">复制示例提问</button>
-            </div>
-          </section>
+
+    <section class="showcase" id="example" aria-labelledby="example-title">
+      <div class="wrap">
+        <div class="sec-head">
+          <p class="sec-kicker" lang="en">FULL-CHAIN MISSION SAMPLE // 11 NODES · 13 EDGES · 2D NONLINEAR FFT</p>
+          <h2 id="example-title" data-t="outputTitle">真实复杂全链路实算：808 → 1064 → 532 → 354.67 nm</h2>
+          <p class="sec-sub" data-t="demoBody">由工具箱 `beamweft_chain` 一次端到端求解：Stage 01 端泵 Nd:YAG 主动调 Q 腔 → Stage 02 腔外 KTP 倍频与 LBO 三倍频和频 → Stage 03 紫外滤波与接收面二维相干光强分布（呈现真实非线性中心耗尽环状光斑）。</p>
         </div>
-      </section>
-      <aside id="license" aria-labelledby="license-title">
-        <h2 id="license-title" data-t="licenseTitle">授权与获取</h2>
-        <section class="license-card">
-          <h3 data-t="edition">独立工具包</h3>
-          <p class="license-lead" data-t="includes">包含本地求解器、绘图与工程导出、MCP 接口和配套 Skill。</p>
-          <div class="fact"><span data-t="system">系统</span><strong>Windows</strong></div>
-          <div class="fact"><span data-t="runtime">运行方式</span><strong data-t="local">本机运行</strong></div>
-          <div class="fact" id="price-row" hidden><span data-t="price">售价</span><strong id="price"></strong></div>
-          <div id="access" hidden>
-            <p id="access-note" aria-live="polite"></p>
-            <a id="download" class="button dark" download hidden><span data-t="download">下载安装包</span><span aria-hidden="true">↓</span></a>
-            <a id="checkout" class="button dark" hidden><span data-t="checkout">前往购买</span><span aria-hidden="true">↗</span></a>
-            <button type="button" id="share" class="text-button" hidden data-t="share">复制产品页链接</button>
+
+        <div class="wavelength-hud" aria-label="全链路通道读数">
+          <div class="hud-pill wl-808"><span class="dot"></span><em lang="en">808 nm</em><strong data-t="hud808">泵浦注入 20.8 W</strong></div>
+          <div class="hud-pill wl-1064"><span class="dot"></span><em lang="en">1064 nm</em><strong data-t="hud1064">Nd:YAG 主动调 Q 腔</strong></div>
+          <div class="hud-pill wl-532"><span class="dot"></span><em lang="en">532 nm</em><strong data-t="hud532">KTP 10 mm 腔外倍频</strong></div>
+          <div class="hud-pill wl-355"><span class="dot"></span><em lang="en">354.67 nm</em><strong data-t="hud355">LBO 和频 · 28.18 µJ · 峰值 1810 W · w = 336.4 µm</strong></div>
+        </div>
+
+        <figure class="cinema-frame">
+          <span class="corner tl" aria-hidden="true"></span><span class="corner tr" aria-hidden="true"></span>
+          <span class="corner bl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
+          <a href="./assets/full-chain-355.webp" target="_blank" rel="noreferrer" class="cinema-link">
+            <img id="plot" loading="lazy" src="./assets/full-chain-355.webp" alt="BeamWeft Agent Toolkit 自动生成的 808→1064→532→354.67 nm 全链路光路总图、多波长光束半径曲线与 355 nm 接收面二维光斑热图">
+            <span class="zoom-badge" data-t="viewFull">查看高清原图 ↗</span>
+          </a>
+          <figcaption class="cinema-bar">
+            <span class="cinema-note" data-t="scope">内置 visualizer.py 200 DPI 自动出图 · 零手动拼接 · 同步导出可编辑 .beamweft 工程</span>
+            <div class="example-links">
+              <a href="./assets/full-chain-355.json" download data-t="model">下载 11 节点全链路 JSON</a>
+              <a href="./assets/full-chain-355.svg" download data-t="plot">下载全链路矢量 SVG</a>
+              <a href="./assets/gaussian-model.json" download data-t="baseJson">基准单段模型</a>
+            </div>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="mission-section">
+      <div class="wrap page-grid">
+        <section id="setup" aria-labelledby="setup-title">
+          <p class="sec-kicker" lang="en">DEPLOYMENT // STDIO MCP + SKILL</p>
+          <h2 id="setup-title" data-t="setup">一键接入任意宿主 Agent</h2>
+          <p id="load-status" role="status" data-t="loading">正在读取发行信息…</p>
+          <button type="button" class="outline" id="retry" hidden data-t="retry">重新读取</button>
+          <div id="installer" hidden>
+            <div class="tabs" role="tablist" aria-labelledby="setup-title" id="host-tabs"></div>
+            <section class="host-panel" id="host-panel" role="tabpanel">
+              <div class="panel-heading">
+                <div><p class="mode" id="mode"></p><h3 id="host-name"></h3></div>
+                <button type="button" class="button primary compact" id="agent-copy" data-t="copyAgent">复制指令给 Agent</button>
+              </div>
+              <p id="host-instructions"></p>
+              <div class="terminal">
+                <div class="terminal-row">
+                  <span class="term-dots" aria-hidden="true"><i></i><i></i><i></i><em>POWERSHELL</em></span>
+                  <button type="button" id="command-copy" data-t="copyCommand">复制命令</button>
+                </div>
+                <pre tabindex="0"><code id="command"></code></pre>
+              </div>
+              <p class="requirements" id="requirements"></p>
+              <div class="first-run">
+                <h4 data-t="firstRun">接通后，直接向你的 Agent 下达真实任务</h4>
+                <blockquote id="prompt" data-t="prompt">用 BeamWeft 运行一个 808 nm 泵浦 Nd:YAG 主动调 Q 1064 nm → KTP 532 nm → LBO 355 nm 全链路系统，检查各段光斑半径与接收面二维光斑，导出 chain_overview.png 和可在桌面工作台继续编辑的 .beamweft 工程。</blockquote>
+                <button type="button" class="text-button" id="prompt-copy" data-t="copyPrompt">复制示例提问</button>
+              </div>
+            </section>
           </div>
         </section>
-      </aside>
-      <section class="example" id="example" aria-labelledby="example-title">
-        <h2 id="example-title" data-t="output">示例结果</h2>
-        <div class="example-card">
-          <div class="example-text"><h3 data-t="demoTitle">一束光经过薄透镜</h3>
-            <p data-t="demoBody">780 nm 基模高斯光经焦距 80 mm 的薄透镜传播。计算得到，距入射面 145 mm 处的光束半径为 0.255635 mm。</p>
-            <p class="example-scope" data-t="scope">合成示例 · 空气中近轴传播</p>
-            <div class="example-links"><a href="./assets/gaussian-model.json" download data-t="model">下载模型 JSON</a><a href="./assets/gaussian-propagation.svg" download data-t="plot">下载曲线 SVG</a></div>
-          </div>
-          <a href="./assets/gaussian-propagation.svg" target="_blank" rel="noreferrer"><img id="plot" loading="lazy" src="./assets/gaussian-propagation.svg" alt="高斯光束半径随传播距离变化的计算曲线"></a>
-        </div>
-      </section>
-    </div>
+
+        <aside id="license" aria-labelledby="license-title">
+          <p class="sec-kicker" lang="en">ENTITLEMENT // ED25519 OFFLINE</p>
+          <h2 id="license-title" data-t="licenseTitle">购买、试用与授权</h2>
+          <section class="license-card">
+            <span class="corner tl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
+            <h3 data-t="edition">BeamWeft AI 工具箱</h3>
+            <p class="license-lead" data-t="includes">51 项确定性激光与光学求解器、11 项 MCP/CLI 工具、内置出版级 SVG/PNG 可视化、零束缚 Skill 与 .beamweft 双向互通。</p>
+            <div class="fact"><span data-t="system">运行平台</span><strong>Windows 10 / 11 x64</strong></div>
+            <div class="fact"><span data-t="runtime">求解方式</span><strong data-t="local">纯本地离线 · 零数据上传</strong></div>
+            <div class="fact"><span data-t="solversLabel">内置能力</span><strong data-t="solversVal">51 求解器 · 全链路 · 可视化</strong></div>
+            <div class="fact" id="price-row" hidden><span data-t="price">售价</span><strong id="price"></strong></div>
+            <div id="access" hidden>
+              <p id="access-note" aria-live="polite"></p>
+              <div id="wechat-direct" class="wechat-direct" hidden>
+                <p class="wechat-caption" data-t="wechatCaption">微信一对一购买 / 申请免费体验证</p>
+                <div class="wechat-row">
+                  <strong class="wechat-num">13716482732</strong>
+                  <button type="button" class="button primary compact wechat-btn" id="wechat-copy" data-t="copyWechat">复制微信号</button>
+                </div>
+                <p class="wechat-tip" data-t="wechatTip">备注「BeamWeft」并发本机 BW1-... 设备码即可获发离线 .beamlicense；购买桌面+工具箱套装导入一次双向解锁。</p>
+              </div>
+              <a id="download" class="button primary" download hidden><span data-t="download">下载安装包 (.pyz)</span><span aria-hidden="true">↓</span></a>
+              <a id="checkout" class="button primary" hidden><span data-t="checkout">前往购买</span><span aria-hidden="true">↗</span></a>
+              <button type="button" id="share" class="text-button" hidden data-t="share">复制产品页链接</button>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </section>
   </main>
-  <footer class="wrap footer"><a class="brand" href="#top"><i aria-hidden="true"></i>BeamWeft</a><a href="#top" data-t="top">回到顶部 ↑</a></footer>
+
+  <footer class="footer-shell"><div class="wrap footer">
+    <a class="brand" href="#top"><i aria-hidden="true"></i><span>BeamWeft</span><small class="brand-tag" lang="en">BY HSLTECH</small></a>
+    <a href="#top" data-t="top">回到顶部 ↑</a>
+  </div></footer>
+
   <div id="copy-status" role="status" aria-live="polite"></div>
-  <dialog id="manual-copy"><h3 id="manual-title" data-t="manualTitle">手动复制</h3><p data-t="manualText">浏览器未允许访问剪贴板。请选取并复制下方内容。</p><textarea aria-labelledby="manual-title" readonly></textarea><form method="dialog"><button type="submit" class="button dark" data-t="close">关闭</button></form></dialog>
+  <dialog id="manual-copy"><h3 id="manual-title" data-t="manualTitle">手动复制</h3><p data-t="manualText">浏览器未允许访问剪贴板。请选取并复制下方内容。</p><textarea aria-labelledby="manual-title" readonly></textarea><form method="dialog"><button type="submit" class="button primary compact" data-t="close">关闭</button></form></dialog>
 </body>
 </html>
