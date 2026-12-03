@@ -7,7 +7,7 @@ const english = {
   lead: 'Drop specs, datasheets, spreadsheets and beam images into a folder. Your Agent orchestrates 51 deterministic solvers — across hot cavities, Q-switched amplification, stimulated Raman, TMM coatings and 2D Fresnel diffraction — exporting report-ready schematics, 2D spot heatmaps and editable .beamweft projects.',
   choose: 'Connect my Agent', seeOutput: 'Inspect 1064→1176.8 nm Raman chain', loading: 'Loading release details…', retry: 'Try again',
   statSolvers: 'Deterministic physics solvers', statTools: 'Symmetric MCP / CLI tools', statPrecision: 'Double-precision analytic accuracy', statOffline: 'Local offline solver & licensing',
-  hudPump: 'Active Q-Switch Cavity · 16.0 W avg', hudRaman: '18 mm Nm-cut · Mode-Match f=120 mm', hudStokes: '1st-Order Stokes · 1.492 mJ', hudSpot: 'Detector w = 372.1 µm · Peak 10.1 kW',
+  hudPump: 'Active Q-Switch Cavity · 16.0 W avg', hudRaman: '18 mm Nm-cut · 2f–2f Mode-Match f=42 mm', hudStokes: '1st-Order Stokes · 98.1 µJ (0.1 W seed)', hudSpot: 'Detector w = 620.7 µm · Peak 29.2 kW',
   copyAgent: 'Copy prompt for Agent', copyCommand: 'Copy command', firstRun: 'Run a real mission right after setup',
   prompt: 'Run a full-chain 1064 nm active Q-switched hot cavity → KGW (901 cm⁻¹) stimulated Raman 1176.8 nm Stokes system with BeamWeft. Inspect axial beam radii and 2D Stokes receiver spot, and export chain_overview.png plus an editable .beamweft project.',
   copyPrompt: 'Copy sample request', licenseTitle: 'Purchase, trial & license', edition: 'BeamWeft Agent Toolkit',

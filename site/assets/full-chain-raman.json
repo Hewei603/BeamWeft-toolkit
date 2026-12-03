@@ -146,7 +146,7 @@
               "medium_role": null,
               "name": "耦合前臂",
               "kind": "space",
-              "length_mm": 20.0,
+              "length_mm": 68.0,
               "n": 1.0,
               "focal_mm": null,
               "radius_mm": null,
@@ -161,11 +161,11 @@
               "uid": "f_match",
               "component_origin": null,
               "medium_role": null,
-              "name": "模式匹配镜 f=120",
+              "name": "模式匹配镜 f=42",
               "kind": "lens",
               "length_mm": 0.0,
               "n": 1.0,
-              "focal_mm": 120.0,
+              "focal_mm": 42.0,
               "radius_mm": null,
               "aoi_deg": 0.0,
               "front_radius_mm": null,
@@ -178,9 +178,9 @@
               "uid": "relay2",
               "component_origin": null,
               "medium_role": null,
-              "name": "注入间隙",
+              "name": "聚焦耦合臂",
               "kind": "space",
-              "length_mm": 14.0,
+              "length_mm": 62.0,
               "n": 1.0,
               "focal_mm": null,
               "radius_mm": null,
@@ -214,7 +214,7 @@
               "medium_role": null,
               "name": "拉曼出射段",
               "kind": "space",
-              "length_mm": 18.0,
+              "length_mm": 20.0,
               "n": 1.0,
               "focal_mm": null,
               "radius_mm": null,
@@ -236,7 +236,7 @@
         "incident_paths": [
           {
             "tangential": {
-              "radius_mm": 0.15,
+              "radius_mm": 0.12,
               "wavefront": "waist",
               "curvature_mm": null,
               "m2": 1.0,
@@ -274,7 +274,7 @@
             "power_budget": {
               "wavelength_nm": 1176.8172314357082,
               "input_w": {
-                "low": 15.0,
+                "low": 0.1,
                 "high": null,
                 "basis": "assumed",
                 "source": ""
@@ -348,7 +348,7 @@
               "medium_role": null,
               "name": "滤片前段",
               "kind": "space",
-              "length_mm": 22.0,
+              "length_mm": 40.0,
               "n": 1.0,
               "focal_mm": null,
               "radius_mm": null,
@@ -363,11 +363,11 @@
               "uid": "col",
               "component_origin": null,
               "medium_role": null,
-              "name": "准直镜 f=180",
+              "name": "准直镜 f=75",
               "kind": "lens",
               "length_mm": 0.0,
               "n": 1.0,
-              "focal_mm": 180.0,
+              "focal_mm": 75.0,
               "radius_mm": null,
               "aoi_deg": 0.0,
               "front_radius_mm": null,
@@ -382,7 +382,7 @@
               "medium_role": null,
               "name": "观测段",
               "kind": "space",
-              "length_mm": 32.0,
+              "length_mm": 45.0,
               "n": 1.0,
               "focal_mm": null,
               "radius_mm": null,
@@ -415,7 +415,7 @@
             "uid": "detector",
             "name": "1176.8 nm 接收面",
             "target_uid": "arm2",
-            "depth_mm": 32.0
+            "depth_mm": 45.0
           }
         ],
         "title": "1176.8 nm Stokes Receiver",
@@ -464,12 +464,12 @@
       "version": "1",
       "section": null,
       "inputs": {
-        "basis": "Continuous 1176.8 nm Stokes seed injected collinearly on stokes_seed arm",
+        "basis": "Weak 100 mW 1176.8 nm Stokes seed injected collinearly on stokes_seed arm",
         "seeds": [
           {
             "uid": "stokes",
             "wavelength_nm": 1176.8172314357082,
-            "power_w": 15.0,
+            "power_w": 0.1,
             "phase_rad": 0.0
           }
         ]
@@ -498,7 +498,7 @@
               "parameter_basis": "Synthetic textbook Nm-cut KGW 901 cm^-1 Raman demonstration",
               "polarization_basis": "E // Nm collinear pump and first Stokes",
               "length_mm": 18.0,
-              "effective_area_mm2": 0.08,
+              "effective_area_mm2": 0.036,
               "temperature_c": 22.0,
               "valid_temperature_c": [
                 15.0,
