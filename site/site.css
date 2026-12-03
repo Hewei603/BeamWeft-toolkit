@@ -115,10 +115,10 @@ h2 { font-size: clamp(1.65rem, 2.8vw, 2.55rem); letter-spacing: -.03em; font-wei
 .hud-pill .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .hud-pill em { font: 600 .78rem/1 var(--mono); font-style: normal; }
 .hud-pill strong { font-weight: 560; color: #d5dfd8; }
-.wl-808 .dot { background: #f87171; box-shadow: 0 0 8px #f87171; } .wl-808 em { color: #fca5a5; }
-.wl-1064 .dot { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; } .wl-1064 em { color: #fde68a; }
-.wl-532 .dot { background: #4ade80; box-shadow: 0 0 8px #4ade80; } .wl-532 em { color: #86efac; }
-.wl-355 .dot { background: #a78bfa; box-shadow: 0 0 8px #a78bfa; } .wl-355 em { color: #ddd6fe; }
+.wl-pump .dot { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; } .wl-pump em { color: #fde68a; }
+.wl-raman .dot { background: #34d399; box-shadow: 0 0 8px #34d399; } .wl-raman em { color: #6ee7b7; }
+.wl-stokes .dot { background: #fb7185; box-shadow: 0 0 8px #fb7185; } .wl-stokes em { color: #fda4af; }
+.wl-spot .dot { background: #38bdf8; box-shadow: 0 0 8px #38bdf8; } .wl-spot em { color: #7dd3fc; }
 
 .cinema-frame { position: relative; margin: 0; background: #070b0a; border: 1px solid var(--line-hi); padding: clamp(.6rem, 1.2vw, 1.15rem); }
 .corner { position: absolute; width: 14px; height: 14px; border-color: var(--acid); border-style: solid; pointer-events: none; z-index: 2; }

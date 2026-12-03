@@ -54,11 +54,11 @@ SPECTRAL_STOPS_LIGHT = (
     (780.0, (196, 38, 54)),
 )
 
-# Near-IR pseudo-colours (invisible light): 808 pump -> magenta, 1064 -> amber, 1550 -> rust, mid-IR -> stone
+# Near-IR pseudo-colours (invisible light): 808 pump -> rose, 1064 -> gold-amber, 1180 Raman -> coral-magenta, 1550 -> violet, mid-IR -> stone
 IR_STOPS_LIGHT = ((780.0, (196, 38, 54)), (830.0, (190, 24, 120)), (950.0, (200, 70, 40)),
-                  (1064.0, (217, 119, 6)), (1550.0, (154, 52, 18)), (5000.0, (87, 83, 78)))
+                  (1064.0, (217, 119, 6)), (1180.0, (219, 39, 119)), (1550.0, (147, 51, 234)), (5000.0, (87, 83, 78)))
 IR_STOPS_DARK = ((780.0, (242, 113, 121)), (830.0, (244, 114, 182)), (950.0, (251, 146, 60)),
-                 (1064.0, (251, 191, 36)), (1550.0, (253, 186, 116)), (5000.0, (214, 211, 209)))
+                 (1064.0, (251, 191, 36)), (1180.0, (251, 113, 133)), (1550.0, (217, 70, 239)), (5000.0, (214, 211, 209)))
 
 PALETTE_LIGHT = ("#007359", "#7c4aa6", "#c25e00", "#1e66b0", "#b8336a", "#4d7c0f")
 PALETTE_DARK = ("#4dd4bd", "#c099e8", "#f3b16e", "#6bb3f8", "#f48fb1", "#a3e635")
@@ -1950,9 +1950,15 @@ def render_chain_overview_png(graph: dict, chain_run: dict, receivers: list[dict
         outs = step.get("outputs") or {}
         if "pump_power_w" in outs and isinstance(outs["pump_power_w"], dict) and outs["pump_power_w"].get("value"):
             telem.append(f"Pump {float(outs['pump_power_w']['value']):.3g} W")
+        if "rows.0.cycle_average_w" in outs and isinstance(outs["rows.0.cycle_average_w"], dict) and outs["rows.0.cycle_average_w"].get("value"):
+            cw_v = float(outs["rows.0.cycle_average_w"]["value"])
+            telem.append(f"Osc {cw_v:.3g} W")
         if "energy_j" in outs and isinstance(outs["energy_j"], dict) and outs["energy_j"].get("value"):
             ej = float(outs["energy_j"]["value"])
-            telem.append(f"UV {ej * 1e6:.4g} µJ" if ej < 1e-3 else f"UV {ej * 1e3:.4g} mJ")
+            conds = ((outs["energy_j"].get("port") or {}).get("condition_values") or {})
+            ewl = conds.get("optics.vacuum-wavelength.nm") or (rec_spec.get("wavelength_nm") if rec_spec else None)
+            epfx = f"{float(ewl):.1f} nm" if ewl else ("输出" if lang == "zh" else "Out")
+            telem.append(f"{epfx} {ej * 1e6:.4g} µJ" if ej < 1e-3 else f"{epfx} {ej * 1e3:.4g} mJ")
         if "average_power_w" in outs and isinstance(outs["average_power_w"], dict) and outs["average_power_w"].get("value"):
             pw = float(outs["average_power_w"]["value"])
             telem.append(f"Avg {pw * 1e3:.4g} mW" if pw < 1.0 else f"Avg {pw:.4g} W")

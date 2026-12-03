@@ -2,22 +2,22 @@
 
 const byId = id => document.getElementById(id);
 const english = {
-  setup: 'Deployment', output: 'Full-chain sample', outputTitle: 'Real Full-Chain Simulation: 808 → 1064 → 532 → 354.67 nm',
+  setup: 'Deployment', output: 'Full-chain sample', outputTitle: 'Real Full-Chain Simulation: 1064 → 1176.8 nm KGW Stimulated Raman Laser',
   license: 'Purchase & license', title: 'DETERMINISTIC LASER PHYSICS FOR YOUR AI AGENT.',
-  lead: 'Drop specs, datasheets, spreadsheets and beam images into a folder. Your Agent orchestrates 51 deterministic solvers — from 808 nm pump to 355 nm UV receiver — exporting report-ready schematics, 2D spot heatmaps and editable .beamweft projects.',
-  choose: 'Connect my Agent', seeOutput: 'Inspect 808→355 nm full-chain', loading: 'Loading release details…', retry: 'Try again',
+  lead: 'Drop specs, datasheets, spreadsheets and beam images into a folder. Your Agent orchestrates 51 deterministic solvers — across hot cavities, Q-switched amplification, stimulated Raman, TMM coatings and 2D Fresnel diffraction — exporting report-ready schematics, 2D spot heatmaps and editable .beamweft projects.',
+  choose: 'Connect my Agent', seeOutput: 'Inspect 1064→1176.8 nm Raman chain', loading: 'Loading release details…', retry: 'Try again',
   statSolvers: 'Deterministic physics solvers', statTools: 'Symmetric MCP / CLI tools', statPrecision: 'Double-precision analytic accuracy', statOffline: 'Local offline solver & licensing',
-  hud808: 'Pump injection 20.8 W', hud1064: 'Nd:YAG Active Q-Switch Cavity', hud532: 'KTP 10 mm Extracavity SHG', hud355: 'LBO SFG · 28.18 µJ · 1810 W peak · w = 336.4 µm',
+  hudPump: 'Active Q-Switch Cavity · 16.0 W avg', hudRaman: '18 mm Nm-cut · Mode-Match f=120 mm', hudStokes: '1st-Order Stokes · 1.492 mJ', hudSpot: 'Detector w = 372.1 µm · Peak 10.1 kW',
   copyAgent: 'Copy prompt for Agent', copyCommand: 'Copy command', firstRun: 'Run a real mission right after setup',
-  prompt: 'Run a full-chain 808 nm pumped Nd:YAG active Q-switched 1064 nm → KTP 532 nm → LBO 355 nm system with BeamWeft. Inspect axial beam radii and 2D UV receiver spot, and export chain_overview.png plus an editable .beamweft project.',
+  prompt: 'Run a full-chain 1064 nm active Q-switched hot cavity → KGW (901 cm⁻¹) stimulated Raman 1176.8 nm Stokes system with BeamWeft. Inspect axial beam radii and 2D Stokes receiver spot, and export chain_overview.png plus an editable .beamweft project.',
   copyPrompt: 'Copy sample request', licenseTitle: 'Purchase, trial & license', edition: 'BeamWeft Agent Toolkit',
   includes: '51 deterministic laser & optical solvers, 11 MCP/CLI tools, built-in SVG/PNG visualizer, zero-prescription Skill and .beamweft project export.',
   system: 'Platform', runtime: 'Execution', local: '100% local & offline', solversLabel: 'Engine', solversVal: '51 solvers · Full-chain · Visuals', price: 'Price',
   wechatCaption: 'Direct purchase or short-term trial via WeChat', copyWechat: 'Copy WeChat ID',
   wechatTip: 'Add note "BeamWeft" with your BW1-... device code to receive an offline .beamlicense. Bundle unlocks both Desktop & Toolkit.',
   download: 'Download installer (.pyz)', checkout: 'Purchase toolkit', share: 'Copy product page link',
-  demoBody: 'Solved end-to-end by beamweft_chain: Stage 01 808 nm end-pumped Nd:YAG Q-switched cavity → Stage 02 extracavity KTP SHG & LBO SFG → Stage 03 354.67 nm UV separation & 2D coherent receiver irradiance (capturing real depleted-core nonlinear spot geometry).',
-  scope: 'Generated at 200 DPI by built-in visualizer.py · Zero manual stitching · Editable .beamweft exported', viewFull: 'Open full-res ↗', model: 'Download 11-node chain JSON', plot: 'Download full-chain SVG', baseJson: 'Single-stage baseline',
+  demoBody: 'Solved end-to-end by beamweft_chain: Stage 01 1064 nm active Q-switched hot cavity (16 W avg) → Stage 02 extracavity mode-matching & 18 mm KGW 901 cm⁻¹ stimulated Raman conversion (with phonon heat) → Stage 03 1176.82 nm Stokes collimation & 2D receiver irradiance map.',
+  scope: 'Generated at 200 DPI by built-in visualizer.py · Zero manual stitching · Editable .beamweft exported', viewFull: 'Open full-res ↗', model: 'Download Raman chain JSON', plot: 'Download full-chain SVG', baseJson: 'Single-stage baseline',
   top: 'Back to top ↑', manualTitle: 'Copy text', manualText: 'Clipboard access was unavailable. Select and copy the text below.', close: 'Close',
 };
 const labels = [...document.querySelectorAll('[data-t]')].map(node => [node, node.textContent]);
@@ -85,7 +85,7 @@ function setLanguage() {
   byId('language').textContent = say('EN', '中文');
   byId('language').lang = say('en', 'zh-CN');
   byId('language').setAttribute('aria-label', say('Switch to English', '切换为中文'));
-  byId('plot').alt = say('高斯光束半径随传播距离变化的计算曲线', 'Calculated beam radius versus propagation distance');
+  byId('plot').alt = say('1064 到 1176.82 nm KGW 受激拉曼全链路光路总图、多波长光束半径曲线与二维光斑热图', '1064 to 1176.82 nm KGW stimulated Raman full-chain optical schematic, multi-wavelength beam radius profile and 2D Stokes spot heatmap');
   document.title = say('光学仿真 Agent 工具包 · BeamWeft', 'Agent Toolkit for optics · BeamWeft');
   loadingState();
   if (release) render();

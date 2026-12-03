@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#050807">
-  <meta name="description" content="BeamWeft Agent Toolkit 0.3：将 51 项确定性激光物理求解器、808→355 nm 多段非线性全链路与出版级光学可视化接入 Antigravity、Codex、Claude Code 等任意 AI Agent。">
+  <meta name="description" content="BeamWeft Agent Toolkit 0.3：将 51 项确定性激光物理求解器、受激拉曼/热腔/调Q/镀膜/衍射多段全链路与出版级光学可视化接入 Antigravity、Codex、Claude Code 等任意 AI Agent。">
   <meta property="og:title" content="BeamWeft Agent Toolkit 0.3 · 激光光学仿真 AI 工具箱">
   <meta property="og:description" content="51 项确定性激光物理求解器 + 11 项 MCP/CLI 工具 + 全链路非线性三维/二维出图，一键接入你的 AI Agent。">
   <meta property="og:type" content="website">
@@ -30,10 +30,10 @@
       <div class="wrap hero-body">
         <p class="product-name" lang="en"><span class="pulse-dot" aria-hidden="true"></span>BEAMWEFT // AGENT TOOLKIT 0.3</p>
         <h1 id="title" data-t="title">给你的 AI Agent 装上确定性激光物理引擎</h1>
-        <p class="lead" data-t="lead">把任务书、器件 PDF、库存表和相机光斑图丢进文件夹——宿主 Agent 自主编排 51 项确定性物理求解器，从 808 nm 泵浦到 355 nm 紫外接收面一次算通，直接交付出版级光路总图、二维光斑热图与可编辑 .beamweft 工程。</p>
+        <p class="lead" data-t="lead">把任务书、器件 PDF、库存表和相机光斑图丢进文件夹——宿主 Agent 自主编排 51 项确定性物理求解器，从热腔振荡、调 Q 放大、受激拉曼、薄膜镀膜到 2D 菲涅耳衍射一次算通，直接交付出版级光路总图、二维光斑热图与可编辑 .beamweft 工程。</p>
         <div class="actions">
           <a class="button primary" href="#setup"><span data-t="choose">一键接入我的 Agent</span><span aria-hidden="true">↓</span></a>
-          <a class="button ghost" href="#example"><span data-t="seeOutput">查看 808→355 nm 全链路实算</span><span aria-hidden="true">↗</span></a>
+          <a class="button ghost" href="#example"><span data-t="seeOutput">查看 1064→1176.8 nm 拉曼全链路实算</span><span aria-hidden="true">↗</span></a>
         </div>
       </div>
       <div class="telemetry-strip">
@@ -49,30 +49,30 @@
     <section class="showcase" id="example" aria-labelledby="example-title">
       <div class="wrap">
         <div class="sec-head">
-          <p class="sec-kicker" lang="en">FULL-CHAIN MISSION SAMPLE // 11 NODES · 13 EDGES · 2D NONLINEAR FFT</p>
-          <h2 id="example-title" data-t="outputTitle">真实复杂全链路实算：808 → 1064 → 532 → 354.67 nm</h2>
-          <p class="sec-sub" data-t="demoBody">由工具箱 beamweft_chain 一次端到端求解：Stage 01 端泵 Nd:YAG 主动调 Q 腔 → Stage 02 腔外 KTP 倍频与 LBO 三倍频和频 → Stage 03 紫外滤波与接收面二维相干光强分布（呈现真实非线性中心耗尽环状光斑）。</p>
+          <p class="sec-kicker" lang="en">FULL-CHAIN MISSION SAMPLE // 3 SECTIONS · 7 NODES · STIMULATED RAMAN 2D FIELD</p>
+          <h2 id="example-title" data-t="outputTitle">真实复杂全链路实算：1064 → 1176.8 nm KGW 受激拉曼激光</h2>
+          <p class="sec-sub" data-t="demoBody">由工具箱 beamweft_chain 一次端到端求解：Stage 01 1064 nm 主动调 Q 热腔（周期均功率 16 W）→ Stage 02 腔外模式匹配与 18 mm KGW 晶体 901 cm⁻¹ 受激拉曼转换（含声子热耗散）→ Stage 03 1176.82 nm Stokes 准直与接收面二维光斑分布。</p>
         </div>
 
         <div class="wavelength-hud" aria-label="全链路通道读数">
-          <div class="hud-pill wl-808"><span class="dot"></span><em lang="en">808 nm</em><strong data-t="hud808">泵浦注入 20.8 W</strong></div>
-          <div class="hud-pill wl-1064"><span class="dot"></span><em lang="en">1064 nm</em><strong data-t="hud1064">Nd:YAG 主动调 Q 腔</strong></div>
-          <div class="hud-pill wl-532"><span class="dot"></span><em lang="en">532 nm</em><strong data-t="hud532">KTP 10 mm 腔外倍频</strong></div>
-          <div class="hud-pill wl-355"><span class="dot"></span><em lang="en">354.67 nm</em><strong data-t="hud355">LBO 和频 · 28.18 µJ · 峰值 1810 W · w = 336.4 µm</strong></div>
+          <div class="hud-pill wl-pump"><span class="dot"></span><em lang="en">1064 nm</em><strong data-t="hudPump">主动调 Q 热腔 · 均功率 16.0 W</strong></div>
+          <div class="hud-pill wl-raman"><span class="dot"></span><em lang="en">KGW 901 cm⁻¹</em><strong data-t="hudRaman">18 mm Nm 切向 · 模式匹配 f=120 mm</strong></div>
+          <div class="hud-pill wl-stokes"><span class="dot"></span><em lang="en">1176.82 nm</em><strong data-t="hudStokes">一阶 Stokes 输出 · 1.492 mJ</strong></div>
+          <div class="hud-pill wl-spot"><span class="dot"></span><em lang="en">2D SPOT</em><strong data-t="hudSpot">接收面 w = 372.1 µm · Peak 10.1 kW</strong></div>
         </div>
 
         <figure class="cinema-frame">
           <span class="corner tl" aria-hidden="true"></span><span class="corner tr" aria-hidden="true"></span>
           <span class="corner bl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
-          <a href="./assets/full-chain-355.webp" target="_blank" rel="noreferrer" class="cinema-link">
-            <img id="plot" loading="lazy" src="./assets/full-chain-355.webp" alt="BeamWeft Agent Toolkit 自动生成的 808→1064→532→354.67 nm 全链路光路总图、多波长光束半径曲线与 355 nm 接收面二维光斑热图">
+          <a href="./assets/full-chain-raman.webp" target="_blank" rel="noreferrer" class="cinema-link">
+            <img id="plot" loading="lazy" src="./assets/full-chain-raman.webp" alt="BeamWeft Agent Toolkit 自动生成的 1064→1176.82 nm KGW 受激拉曼全链路光路总图、多波长光束半径曲线与 1176.8 nm 接收面二维光斑热图">
             <span class="zoom-badge" data-t="viewFull">查看高清原图 ↗</span>
           </a>
           <figcaption class="cinema-bar">
             <span class="cinema-note" data-t="scope">内置 visualizer.py 200 DPI 自动出图 · 零手动拼接 · 同步导出可编辑 .beamweft 工程</span>
             <div class="example-links">
-              <a href="./assets/full-chain-355.json" download data-t="model">下载 11 节点全链路 JSON</a>
-              <a href="./assets/full-chain-355.svg" download data-t="plot">下载全链路矢量 SVG</a>
+              <a href="./assets/full-chain-raman.json" download data-t="model">下载拉曼全链路 JSON</a>
+              <a href="./assets/full-chain-raman.svg" download data-t="plot">下载全链路矢量 SVG</a>
               <a href="./assets/gaussian-model.json" download data-t="baseJson">基准单段模型</a>
             </div>
           </figcaption>
@@ -105,7 +105,7 @@
               <p class="requirements" id="requirements"></p>
               <div class="first-run">
                 <h4 data-t="firstRun">接通后，直接向你的 Agent 下达真实任务</h4>
-                <blockquote id="prompt" data-t="prompt">用 BeamWeft 运行一个 808 nm 泵浦 Nd:YAG 主动调 Q 1064 nm → KTP 532 nm → LBO 355 nm 全链路系统，检查各段光斑半径与接收面二维光斑，导出 chain_overview.png 和可在桌面工作台继续编辑的 .beamweft 工程。</blockquote>
+                <blockquote id="prompt" data-t="prompt">用 BeamWeft 运行一个 1064 nm 主动调 Q 热腔 → KGW（901 cm⁻¹）受激拉曼 1176.8 nm Stokes 激光全链路系统，检查各段光斑半径与接收面二维光斑，导出 chain_overview.png 和可在桌面工作台继续编辑的 .beamweft 工程。</blockquote>
                 <button type="button" class="text-button" id="prompt-copy" data-t="copyPrompt">复制示例提问</button>
               </div>
             </section>

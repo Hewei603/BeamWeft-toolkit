@@ -1,0 +1,626 @@
+{
+  "title": "1064 → 1176.8 nm KGW 受激拉曼激光全链路系统",
+  "nodes": [
+    {
+      "uid": "oscillator",
+      "label": "1064 nm 主动调 Q 热腔",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "layout",
+      "project": {
+        "system": {
+          "mode": "standing_wave",
+          "wavelength_nm": 1064.0,
+          "elements": [
+            {
+              "uid": "hr",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "HR1064 平面后镜",
+              "kind": "mirror",
+              "length_mm": 0.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "front",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "前间隙",
+              "kind": "space",
+              "length_mm": 10.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "rod",
+              "component_origin": null,
+              "medium_role": "gain",
+              "name": "增益介质棒",
+              "kind": "space",
+              "length_mm": 12.0,
+              "n": 1.82,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "rear",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "谐振臂",
+              "kind": "space",
+              "length_mm": 58.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "oc",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "OC 输出镜 R=200",
+              "kind": "mirror",
+              "length_mm": 0.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": 200.0,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            }
+          ],
+          "input_radius_mm": null,
+          "input_curvature_mm": null,
+          "samples_per_segment": 40,
+          "beam_quality_m2": 1.0
+        },
+        "network": null,
+        "single_pass_power": null,
+        "incident_paths": [],
+        "observation_planes": [
+          {
+            "position_reference": "element_depth",
+            "uid": "emission",
+            "name": "振荡腔出射面",
+            "target_uid": "oc",
+            "depth_mm": 0.0
+          }
+        ],
+        "title": "1064 nm Active Q-Switched Cavity",
+        "parts": [],
+        "assemblies": [],
+        "assumptions": [],
+        "notes": "",
+        "component_context": {}
+      }
+    },
+    {
+      "uid": "raman_stage",
+      "label": "外腔 KGW 受激拉曼转换段",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "layout",
+      "project": {
+        "system": {
+          "mode": "single_pass",
+          "wavelength_nm": 1064.0,
+          "elements": [
+            {
+              "uid": "relay1",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "耦合前臂",
+              "kind": "space",
+              "length_mm": 20.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "f_match",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "模式匹配镜 f=120",
+              "kind": "lens",
+              "length_mm": 0.0,
+              "n": 1.0,
+              "focal_mm": 120.0,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "relay2",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "注入间隙",
+              "kind": "space",
+              "length_mm": 14.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "kgw",
+              "component_origin": null,
+              "medium_role": "raman",
+              "name": "KGW 拉曼晶体",
+              "kind": "space",
+              "length_mm": 18.0,
+              "n": 2.01,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "after",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "拉曼出射段",
+              "kind": "space",
+              "length_mm": 18.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            }
+          ],
+          "input_radius_mm": null,
+          "input_curvature_mm": null,
+          "samples_per_segment": 40,
+          "beam_quality_m2": 1.0
+        },
+        "network": null,
+        "single_pass_power": null,
+        "incident_paths": [
+          {
+            "tangential": {
+              "radius_mm": 0.15,
+              "wavefront": "waist",
+              "curvature_mm": null,
+              "m2": 1.0,
+              "second_moment_radius": false
+            },
+            "sagittal": null,
+            "launch_ray": null,
+            "uid": "stokes_seed",
+            "name": "1176.8 nm 种子支路",
+            "target_uid": "kgw",
+            "wavelength_nm": 1176.8172314357082,
+            "target_n": 1.995,
+            "shared_index_wavelength_nm": 1176.8172314357082,
+            "elements": [
+              {
+                "uid": "seed_relay",
+                "component_origin": null,
+                "medium_role": null,
+                "name": "种子准直臂",
+                "kind": "space",
+                "length_mm": 14.0,
+                "n": 1.0,
+                "focal_mm": null,
+                "radius_mm": null,
+                "aoi_deg": 0.0,
+                "front_radius_mm": null,
+                "back_radius_mm": null,
+                "gradient_per_mm": 0.0,
+                "matrix_t": null,
+                "matrix_s": null
+              }
+            ],
+            "source_note": "",
+            "downstream": [],
+            "power_budget": {
+              "wavelength_nm": 1176.8172314357082,
+              "input_w": {
+                "low": 15.0,
+                "high": null,
+                "basis": "assumed",
+                "source": ""
+              },
+              "stages": []
+            }
+          },
+          {
+            "tangential": {
+              "radius_mm": null,
+              "wavefront": "unknown",
+              "curvature_mm": null,
+              "m2": null,
+              "second_moment_radius": false
+            },
+            "sagittal": null,
+            "launch_ray": null,
+            "uid": "stokes_out",
+            "name": "1176.8 nm Stokes 出射参考",
+            "target_uid": "after",
+            "wavelength_nm": 1176.8172314357082,
+            "target_n": 1.0,
+            "shared_index_wavelength_nm": 1176.8172314357082,
+            "elements": [],
+            "source_note": "",
+            "downstream": [],
+            "power_budget": null
+          }
+        ],
+        "observation_planes": [
+          {
+            "position_reference": "element_depth",
+            "uid": "port",
+            "name": "泵浦注入面",
+            "target_uid": "relay1",
+            "depth_mm": 0.0
+          },
+          {
+            "position_reference": "element_depth",
+            "uid": "out",
+            "name": "拉曼出射面",
+            "target_uid": "after",
+            "depth_mm": 18.0
+          }
+        ],
+        "title": "Extracavity KGW Raman Stage",
+        "parts": [],
+        "assemblies": [],
+        "assumptions": [],
+        "notes": "",
+        "component_context": {}
+      }
+    },
+    {
+      "uid": "receiver_arm",
+      "label": "1176.8 nm 拉曼观测接收支路",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "layout",
+      "project": {
+        "system": {
+          "mode": "single_pass",
+          "wavelength_nm": 1176.8172314357082,
+          "elements": [
+            {
+              "uid": "arm1",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "滤片前段",
+              "kind": "space",
+              "length_mm": 22.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "col",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "准直镜 f=180",
+              "kind": "lens",
+              "length_mm": 0.0,
+              "n": 1.0,
+              "focal_mm": 180.0,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            },
+            {
+              "uid": "arm2",
+              "component_origin": null,
+              "medium_role": null,
+              "name": "观测段",
+              "kind": "space",
+              "length_mm": 32.0,
+              "n": 1.0,
+              "focal_mm": null,
+              "radius_mm": null,
+              "aoi_deg": 0.0,
+              "front_radius_mm": null,
+              "back_radius_mm": null,
+              "gradient_per_mm": 0.0,
+              "matrix_t": null,
+              "matrix_s": null
+            }
+          ],
+          "input_radius_mm": null,
+          "input_curvature_mm": null,
+          "samples_per_segment": 40,
+          "beam_quality_m2": 1.0
+        },
+        "network": null,
+        "single_pass_power": null,
+        "incident_paths": [],
+        "observation_planes": [
+          {
+            "position_reference": "element_depth",
+            "uid": "in",
+            "name": "接收入口",
+            "target_uid": "arm1",
+            "depth_mm": 0.0
+          },
+          {
+            "position_reference": "element_depth",
+            "uid": "detector",
+            "name": "1176.8 nm 接收面",
+            "target_uid": "arm2",
+            "depth_mm": 32.0
+          }
+        ],
+        "title": "1176.8 nm Stokes Receiver",
+        "parts": [],
+        "assemblies": [],
+        "assumptions": [],
+        "notes": "",
+        "component_context": {}
+      }
+    },
+    {
+      "uid": "thermal",
+      "label": "热腔闭环与调 Q 脉冲源",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "study",
+      "method": "scan_saved_thermal_cavity",
+      "provider": "BeamWeft",
+      "version": "1",
+      "section": null,
+      "inputs": {
+        "gain_uid": "rod",
+        "conditions": {
+          "operation": "active_q",
+          "pump_powers_w": [
+            38.0
+          ]
+        }
+      },
+      "connections": {}
+    },
+    {
+      "uid": "drive",
+      "label": "Stokes 种子通道配准",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "study",
+      "method": "prepare_crystal_drive",
+      "provider": "BeamWeft",
+      "version": "1",
+      "section": null,
+      "inputs": {
+        "basis": "Continuous 1176.8 nm Stokes seed injected collinearly on stokes_seed arm",
+        "seeds": [
+          {
+            "uid": "stokes",
+            "wavelength_nm": 1176.8172314357082,
+            "power_w": 15.0,
+            "phase_rad": 0.0
+          }
+        ]
+      },
+      "connections": {}
+    },
+    {
+      "uid": "raman",
+      "label": "KGW 受激拉曼与声子热",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "study",
+      "method": "nonlinear_waveform_cascade",
+      "provider": "BeamWeft",
+      "version": "1",
+      "section": null,
+      "inputs": {
+        "stages": [
+          {
+            "model": {
+              "process": "raman",
+              "material": "KGW",
+              "parameter_basis": "Synthetic textbook Nm-cut KGW 901 cm^-1 Raman demonstration",
+              "polarization_basis": "E // Nm collinear pump and first Stokes",
+              "length_mm": 18.0,
+              "effective_area_mm2": 0.08,
+              "temperature_c": 22.0,
+              "valid_temperature_c": [
+                15.0,
+                35.0
+              ],
+              "valid_wavelength_nm": [
+                1000.0,
+                1300.0
+              ],
+              "pump_nm": 1064.0,
+              "raman_shift_cm1": 901.0,
+              "gain_m_per_w": 6.5e-11,
+              "pump_loss_per_mm": 0.0004,
+              "stokes_loss_per_mm": 0.0007
+            },
+            "ports": [
+              "fundamental",
+              "stokes"
+            ]
+          }
+        ],
+        "quasi_cw_basis": "Nanosecond Q-switched envelope; group delay walk-off in 12 mm KGW is negligible vs pulse duration."
+      },
+      "connections": {},
+      "field_binding": {
+        "layout_uid": "raman_stage",
+        "element_uid": "kgw",
+        "stokes_path_uid": "stokes_seed",
+        "pump_index": 2.01,
+        "stokes_index": 1.995,
+        "index_basis": "KGW Nm refractive indices at 1064 nm and 1176.8 nm"
+      }
+    },
+    {
+      "uid": "receiver",
+      "label": "1176.8 nm 接收面能量与二维光斑",
+      "position": null,
+      "metadata": {
+        "evidence": "",
+        "assumptions": ""
+      },
+      "kind": "study",
+      "method": "waveform_receiver_readout",
+      "provider": "BeamWeft",
+      "version": "1",
+      "section": null,
+      "inputs": {
+        "channel_uid": "stokes",
+        "wavelength_nm": 1176.8172314357082,
+        "plane_uid": "detector",
+        "registration": "Coaxial 1176.8 nm Stokes output propagated to detector plane."
+      },
+      "connections": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "oscillator",
+      "from_port": "v1/layout",
+      "to_node": "thermal",
+      "to_input": "layout",
+      "registration": "Cavity layout feeds thermal-Q solver"
+    },
+    {
+      "from_node": "thermal",
+      "from_port": "rows.0.power_waveform",
+      "to_node": "drive",
+      "to_input": "waveform",
+      "registration": "Hot-cavity Q-switched pulse feeds crystal drive"
+    },
+    {
+      "from_node": "drive",
+      "from_port": "waveform",
+      "to_node": "raman",
+      "to_input": "waveform",
+      "registration": "Seeded pump+Stokes waveform feeds KGW Raman stage"
+    },
+    {
+      "from_node": "raman",
+      "from_port": "waveform",
+      "to_node": "receiver",
+      "to_input": "waveform",
+      "registration": "Converted Stokes waveform feeds receiver readout"
+    },
+    {
+      "from_node": "receiver_arm",
+      "from_port": "v1/layout",
+      "to_node": "receiver",
+      "to_input": "layout",
+      "registration": "Receiver layout defines detector plane"
+    }
+  ],
+  "physical_links": [
+    {
+      "from": {
+        "node": "oscillator",
+        "path_uid": "primary",
+        "plane_uid": "emission"
+      },
+      "to": {
+        "node": "raman_stage",
+        "path_uid": "primary",
+        "plane_uid": "port"
+      },
+      "basis": "Same plane and collinear optical axis"
+    },
+    {
+      "from": {
+        "node": "raman_stage",
+        "path_uid": "stokes_out",
+        "plane_uid": "out"
+      },
+      "to": {
+        "node": "receiver_arm",
+        "path_uid": "primary",
+        "plane_uid": "in"
+      },
+      "basis": "Collinear 1176.8 nm Stokes handoff"
+    }
+  ],
+  "metadata": {
+    "evidence": "",
+    "assumptions": ""
+  }
+}
