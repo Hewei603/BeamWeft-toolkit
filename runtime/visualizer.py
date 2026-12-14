@@ -55,10 +55,14 @@ SPECTRAL_STOPS_LIGHT = (
 )
 
 # Near-IR pseudo-colours (invisible light): 808 pump -> rose, 1064 -> gold-amber, 1180 Raman -> coral-magenta, 1550 -> violet, mid-IR -> stone
-IR_STOPS_LIGHT = ((780.0, (196, 38, 54)), (830.0, (190, 24, 120)), (950.0, (200, 70, 40)),
-                  (1064.0, (217, 119, 6)), (1180.0, (219, 39, 119)), (1550.0, (147, 51, 234)), (5000.0, (87, 83, 78)))
-IR_STOPS_DARK = ((780.0, (242, 113, 121)), (830.0, (244, 114, 182)), (950.0, (251, 146, 60)),
-                 (1064.0, (251, 191, 36)), (1180.0, (251, 113, 133)), (1550.0, (217, 70, 239)), (5000.0, (214, 211, 209)))
+IR_STOPS_LIGHT = ((780, (196, 38, 54)), (808, (190, 24, 120)), (940, (200, 70, 40)),
+                  (976, (209, 102, 32)), (1030, (151, 145, 24)), (1064, (217, 119, 6)),
+                  (1177, (219, 39, 119)), (1550, (147, 51, 234)), (2000, (87, 83, 78)))
+IR_STOPS_DARK = ((780, (242, 113, 121)), (808, (244, 114, 182)), (940, (251, 146, 60)),
+                 (976, (248, 164, 67)), (1030, (203, 214, 76)), (1064, (251, 191, 36)),
+                 (1177, (251, 113, 133)), (1550, (217, 70, 239)), (2000, (214, 211, 209)))
+UV_STOPS_LIGHT = ((266, (67, 62, 187)), (355, (123, 39, 168)))
+UV_STOPS_DARK = ((266, (114, 111, 249)), (355, (165, 93, 225)))
 
 PALETTE_LIGHT = ("#007359", "#7c4aa6", "#c25e00", "#1e66b0", "#b8336a", "#4d7c0f")
 PALETTE_DARK = ("#4dd4bd", "#c099e8", "#f3b16e", "#6bb3f8", "#f48fb1", "#a3e635")
@@ -138,8 +142,8 @@ def wavelength_color(wavelength_nm: float | None, *, theme: str = "light") -> st
         stops = IR_STOPS_DARK if theme == "dark" else IR_STOPS_LIGHT
         nm = min(float(wavelength_nm), stops[-1][0])
     else:
-        stops = SPECTRAL_STOPS if theme == "dark" else SPECTRAL_STOPS_LIGHT
-        nm = max(380.0, min(780.0, float(wavelength_nm)))
+        stops = (UV_STOPS_DARK + SPECTRAL_STOPS if theme == "dark" else UV_STOPS_LIGHT + SPECTRAL_STOPS_LIGHT)
+        nm = max(stops[0][0], float(wavelength_nm))
     hi = next((i for i, (wl, _) in enumerate(stops) if wl >= nm), len(stops) - 1)
     lo = max(0, hi - 1)
     wl_l, rgb_l = stops[lo]
@@ -156,13 +160,20 @@ def _fmt(v: float | None, digits: int = 4) -> str:
 
 
 def _nested(data, path):
-    cur = data
-    for part in str(path).split("."):
-        if isinstance(cur, dict) and part in cur:
-            cur = cur[part]
-        else:
-            return None
-    return cur
+    parts = str(path).split(".")
+    def read(value, i):
+        if i == len(parts):
+            return value
+        key = parts[i]
+        if isinstance(value, list):
+            if key == "*":
+                return [read(row, i + 1) for row in value]
+            if key.isdecimal() and int(key) < len(value):
+                return read(value[int(key)], i + 1)
+        if isinstance(value, dict):
+            return read(value.get(key), i + 1)
+        return None
+    return read(data, 0)
 
 
 # =============================================================================
@@ -1185,11 +1196,11 @@ def render_scan_2d(scan_input: dict, scan_result: dict, *, theme: str = "light",
 def _extract_series(output, x_key, y_key):
     xs = _nested(output, x_key)
     ys = _nested(output, y_key)
-    if isinstance(xs, list) and isinstance(ys, list) and len(xs) == len(ys) and len(xs) >= 2:
+    if isinstance(xs, list) and isinstance(ys, list) and len(xs) == len(ys) and xs:
         pts = [(float(x), float(y)) for x, y in zip(xs, ys)
                if isinstance(x, (int, float)) and isinstance(y, (int, float))
                and math.isfinite(x) and math.isfinite(y)]
-        if len(pts) >= 2:
+        if pts:
             return pts
     rows = output.get("rows")
     if isinstance(rows, list) and rows:
@@ -1200,7 +1211,7 @@ def _extract_series(output, x_key, y_key):
             x, y = _nested(row, x_key), _nested(row, y_key)
             if isinstance(x, (int, float)) and isinstance(y, (int, float)) and math.isfinite(x) and math.isfinite(y):
                 pts.append((float(x), float(y)))
-        if len(pts) >= 2:
+        if pts:
             return pts
     return []
 
@@ -1208,18 +1219,47 @@ def _extract_series(output, x_key, y_key):
 def render_study_chart(title: str, study, output: dict, *, theme: str = "light") -> str | None:
     """Render a study's declared 1D chart spec into a clean standalone SVG, or None."""
     chart = getattr(study, "chart", None)
+    plots = getattr(study, "plots", None) or {}
+    if plots:
+        panels = [_chart_svg(f"{title} · {label}", spec, output, theme)
+                  for label, spec in plots.items()]
+        if chart:
+            panels.insert(0, _chart_svg(title, chart, output, theme))
+        panels = [panel for panel in panels if panel]
+        if not panels:
+            return None
+        children = []
+        for i, panel in enumerate(panels):
+            panel = panel.replace('id="title"', f'id="title-{i}"').replace('id="desc"', f'id="desc-{i}"')
+            panel = panel.replace('aria-labelledby="title desc"', f'aria-labelledby="title-{i} desc-{i}"')
+            children.append(panel.replace("<svg ", f'<svg y="{i * 400}" width="848" height="400" ', 1))
+        return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 848 {len(panels) * 400}">' + "".join(children) + "</svg>"
+    return _chart_svg(title, chart, output, theme)
+
+
+def _chart_svg(title, chart, output, theme):
     if not chart or not isinstance(chart, (tuple, list)) or len(chart) < 3:
         return None
     tk = theme_tokens(theme)
     pal = PALETTE_DARK if theme == "dark" else PALETTE_LIGHT
     x_label, y_label, specs = chart[0], chart[1], chart[2]
+    categories = []
     series = []
     for index, item in enumerate(specs):
         if len(item) < 3:
             continue
         label, x_key, y_key = item[0], item[1], item[2]
         mode = item[3] if len(item) > 3 else "lines"
-        pts = _extract_series(output, x_key, y_key)
+        if mode in ("bar", "bars"):
+            names, values = _nested(output, x_key), _nested(output, y_key)
+            pts = []
+            for name, value in zip(names or [], values or []):
+                if isinstance(value, (int, float)) and math.isfinite(value):
+                    if name not in categories:
+                        categories.append(name)
+                    pts.append((categories.index(name), float(value)))
+        else:
+            pts = _extract_series(output, x_key, y_key)
         if pts:
             series.append((str(label), pal[index % len(pal)], str(mode), pts))
     if not series:
@@ -1229,6 +1269,9 @@ def render_study_chart(title: str, study, output: dict, *, theme: str = "light")
     all_y = [p[1] for _, _, _, pts in series for p in pts]
     x_min, x_max = min(all_x), max(all_x)
     y_min, y_max = min(all_y), max(all_y)
+    if categories:
+        x_min, x_max = -.5, len(categories)-.5
+        y_min, y_max = min(y_min, 0.), max(y_max, 0.)
     if x_max <= x_min:
         x_max = x_min + 1.0
     if y_max <= y_min:
@@ -1261,12 +1304,24 @@ def render_study_chart(title: str, study, output: dict, *, theme: str = "light")
         svg.extend([
             f'<path d="M {left} {gy:.2f} h {width}" stroke="{tk["grid"]}"/>',
             f'<text x="{left - 10}" y="{gy + 4:.2f}" text-anchor="end" font-size="12" fill="{tk["muted"]}">{yv:.4g}</text>',
-            f'<text x="{gx:.2f}" y="347" text-anchor="middle" font-size="12" fill="{tk["muted"]}">{xv:.4g}</text>',
         ])
+        if not categories:
+            svg.append(f'<text x="{gx:.2f}" y="347" text-anchor="middle" font-size="12" fill="{tk["muted"]}">{xv:.4g}</text>')
+    for index, name in enumerate(categories):
+        gx, _ = xy(index, 0)
+        if index % max(1, math.ceil(len(categories)/10)) == 0:
+            svg.append(f'<text x="{gx:.2f}" y="347" text-anchor="middle" font-size="10">{escape(str(name))}</text>')
     svg.append(f'<path d="M {left} {top} v {height} h {width}" stroke="{tk["axis"]}" fill="none"/>')
 
     for i, (label, color, mode, pts) in enumerate(series):
-        if "markers" in mode and "lines" not in mode:
+        if mode in ("bar", "bars"):
+            bar_width = .72 * width / max(1, len(categories)) / len(series)
+            baseline = xy(0, 0)[1]
+            for x, y in pts:
+                px, py = xy(x, y)
+                xpos = px + (i - len(series) / 2) * bar_width
+                svg.append(f'<rect x="{xpos:.2f}" y="{min(baseline, py):.2f}" width="{bar_width:.2f}" height="{abs(baseline-py):.2f}" fill="{color}"><title>{escape(str(categories[x]))}: {y:.6g}</title></rect>')
+        elif len(pts) == 1 or "markers" in mode and "lines" not in mode:
             for x, y in pts:
                 px, py = xy(x, y)
                 svg.append(f'<circle cx="{px:.2f}" cy="{py:.2f}" r="3.5" fill="{color}"/>')
@@ -1551,10 +1606,16 @@ def render_chain_layout(graph: dict, chain_run: dict, *, theme: str = "light", t
         elems = ((node.get("project") or {}).get("system") or {}).get("elements") or []
         span = max(sum(float(e.get("length_mm") or 0.0) for e in elems), 20.0)
         x0, x1 = xz(off), xz(off + span)
+        box_w = x1 - x0 + 16.0
         st = (node_status.get(uid) or {}).get("model_status") or (node_status.get(uid) or {}).get("status") or ""
-        svg.append(f'<rect x="{x0 - 8:.2f}" y="72" width="{x1 - x0 + 16:.2f}" height="{bot - 58:.2f}" rx="8" fill="{tk["panel"]}" stroke="{tk["border"]}"/>')
-        svg.append(f'<text x="{x0:.2f}" y="90" font-size="11.5" font-weight="700" fill="{tk["text"]}">{escape(str(node.get("label") or uid)[:26])}</text>')
-        if st:
+        svg.append(f'<rect x="{x0 - 8:.2f}" y="72" width="{box_w:.2f}" height="{bot - 58:.2f}" rx="8" fill="{tk["panel"]}" stroke="{tk["border"]}"/>')
+        show_st = bool(st) and box_w >= 135.0
+        avail = max(40.0, box_w - (72.0 if show_st else 16.0))
+        max_chars = max(5, int(avail / 9.5))
+        raw_lbl = str(node.get("label") or uid)
+        short_lbl = raw_lbl if len(raw_lbl) <= max_chars else raw_lbl[:max_chars - 1] + "…"
+        svg.append(f'<text x="{x0:.2f}" y="90" font-size="11.5" font-weight="700" fill="{tk["text"]}">{escape(short_lbl)}</text>')
+        if show_st:
             svg.append(f'<text x="{x1:.2f}" y="90" text-anchor="end" font-size="10" fill="{tk["muted"]}">{escape(st)}</text>')
 
     # Optical axis
@@ -1602,30 +1663,25 @@ def render_chain_layout(graph: dict, chain_run: dict, *, theme: str = "light", t
 
 def render_chain_profile(graph: dict, chain_run: dict, *, theme: str = "light", title: str | None = None) -> str | None:
     """Render a multi-wavelength axial beam-radius curve across all spatial segments in a SystemChain."""
-    _, offsets, _ = _chain_layout_offsets(graph)
-    segments = (chain_run.get("spatial") or {}).get("segments") or []
+    spatial = chain_run.get("spatial") or {}
+    offsets = spatial.get("section_origins_mm") or {}
     tk = theme_tokens(theme)
     curves = []
-    for seg in segments:
-        off = offsets.get(seg.get("node_uid"), 0.0)
+    for seg in spatial.get("segments") or []:
+        off = offsets.get(seg.get("node_uid"), 0.)
         wl = seg.get("wavelength_nm")
-        pts = []
-        for s in seg.get("samples") or []:
-            z = off + float(s.get("z_mm") or 0.0)
-            rad = s.get("radii_mm")
-            if isinstance(rad, dict) and rad.get("tangential") is not None:
-                r = float(rad["tangential"])
-            elif s.get("radius_mm") is not None:
-                r = float(s["radius_mm"])
-            else:
-                continue
-            if math.isfinite(r):
-                pts.append((z, r))
-        if len(pts) >= 2:
-            is_preview = "cavity" in str(seg.get("basis") or "").lower()
-            col = tk["cavity"] if is_preview else wavelength_color(wl, theme=theme)
-            lbl = f"{seg.get('channel_uid') or 'beam'} ({wl:g} nm)" if wl else str(seg.get("channel_uid") or "beam")
-            curves.append((lbl, col, pts))
+        col = wavelength_color(wl, theme=theme) if wl else tk["cavity"]
+        name = seg.get("channel_uid") or "beam"
+        label = f"{name} ({wl:g} nm)" if wl else name
+        for axis, symbol in (("tangential", "T"), ("sagittal", "S")):
+            points = []
+            for sample in seg.get("samples") or []:
+                z = sample.get("system_z_mm", off + float(sample.get("z_mm") or 0.))
+                r = (sample.get("radii_mm") or {}).get(axis, sample.get("radius_mm"))
+                if r is not None and math.isfinite(r) and math.isfinite(z):
+                    points.append((z, r))
+            if points:
+                curves.append((label + " " + symbol, col, points))
     if not curves:
         return None
     all_z = [z for _, _, pts in curves for z, _ in pts]
@@ -1659,7 +1715,9 @@ def render_chain_profile(graph: dict, chain_run: dict, *, theme: str = "light", 
 
     for idx, (lbl, col, pts) in enumerate(curves):
         path = " ".join(f"{'M' if j == 0 else 'L'} {xy(z, r)[0]:.2f} {xy(z, r)[1]:.2f}" for j, (z, r) in enumerate(pts))
-        svg.append(f'<path d="{path}" fill="none" stroke="{col}" stroke-width="2.3"/>')
+        dash = ' stroke-dasharray="5 3"' if lbl.endswith(" S") else ""
+        svg.append(f'<path d="{path}" fill="none" stroke="{col}" stroke-width="2.3"{dash}><title>{escape(lbl)}</title></path>')
+    for idx, (lbl, col) in enumerate(dict.fromkeys((label, color) for label, color, _ in curves)):
         lx = left + 220 + (idx % 3) * 195
         ly = 56 + (idx // 3) * 18
         svg.append(f'<line x1="{lx}" y1="{ly}" x2="{lx + 18}" y2="{ly}" stroke="{col}" stroke-width="3"/>')
@@ -1902,6 +1960,8 @@ def render_chain_overview_png(graph: dict, chain_run: dict, receivers: list[dict
     tk = theme_tokens(theme)
     segments = (chain_run.get("spatial") or {}).get("segments") or []
 
+    physical_offsets = (chain_run.get("spatial") or {}).get("section_origins_mm") or {}
+
     # Collect global-z spatial traces grouped cleanly by wavelength & channel
     traces = []
     max_r = 0.05
@@ -1909,7 +1969,7 @@ def render_chain_overview_png(graph: dict, chain_run: dict, receivers: list[dict
         off = offsets.get(seg.get("node_uid"), 0.0)
         wl = seg.get("wavelength_nm")
         basis = str(seg.get("basis") or "")
-        pts_t, pts_s = [], []
+        pts_t, pts_s, physical_z = [], [], []
         for s in seg.get("samples") or []:
             z = off + float(s.get("z_mm") or 0.0)
             rad = s.get("radii_mm")
@@ -1921,6 +1981,7 @@ def render_chain_overview_png(graph: dict, chain_run: dict, receivers: list[dict
             else:
                 continue
             if math.isfinite(rt) and math.isfinite(rs):
+                physical_z.append(s.get("system_z_mm", physical_offsets.get(seg.get("node_uid"), 0.) + float(s.get("z_mm") or 0.)))
                 pts_t.append((z, rt))
                 pts_s.append((z, rs))
                 max_r = max(max_r, rt, rs)
@@ -1931,7 +1992,7 @@ def render_chain_overview_png(graph: dict, chain_run: dict, receivers: list[dict
                 "wl": float(wl) if wl else None,
                 "basis": basis,
                 "pts_t": pts_t,
-                "pts_s": pts_s,
+                "pts_s": pts_s, "physical_z": physical_z,
             })
 
     # Pick first valid 2D receiver raster if supplied
@@ -2004,24 +2065,37 @@ def render_chain_overview_png(graph: dict, chain_run: dict, receivers: list[dict
         # ---------- Panel 1: Full-Chain Unfolded Optical Bench ----------
         ax = fig.add_subplot(gs[0, :])
         ax.set_xlim(-5.5, 105.0)
-        ax.set_ylim(-2.15, 2.55)
+        ax.set_ylim(-2.45, 2.55)
         ax.axis("off")
-        ax.add_patch(mpatches.FancyBboxPatch((-5.0, -2.0), 109.5, 4.45, boxstyle="round,pad=0,rounding_size=0.35",
+        ax.add_patch(mpatches.FancyBboxPatch((-5.0, -2.30), 109.5, 4.75, boxstyle="round,pad=0,rounding_size=0.35",
                                              fc=bg_ax, ec=edge_ax, lw=1.1, zorder=0))
 
-        # Section frame bands
+        # Section frame bands & non-overlapping staggered bottom stage labels
+        unit_per_px = 105.0 / (16.5 * 0.90 * 72)
+        stage_labels = []
         for s_idx, node in enumerate(layouts):
             off = offsets[node["uid"]]
             elems = ((node.get("project") or {}).get("system") or {}).get("elements") or []
             span = max(sum(float(e.get("length_mm") or 0.0) for e in elems), 20.0)
             sx0, sx1 = float(X(off)) - 1.1, float(X(off + span)) + 1.1
             band_fc = "#101916" if theme == "dark" else "#f4f7f5"
-            ax.add_patch(mpatches.FancyBboxPatch((sx0, -1.62), sx1 - sx0, 3.55,
+            ax.add_patch(mpatches.FancyBboxPatch((sx0, -1.36), sx1 - sx0, 3.28,
                                                  boxstyle="round,pad=0,rounding_size=0.22",
                                                  fc=band_fc, ec=edge_ax, lw=0.9, ls="--", alpha=0.85, zorder=1))
             sec_lbl = str(node.get("label") or node["uid"])
-            ax.text(sx0 + 0.6, -1.52, f"STAGE 0{s_idx + 1} · {sec_lbl}", ha="left", va="bottom",
-                    fontsize=8.8, fontweight="bold", color=accent_c if theme == "dark" else tk["muted"], zorder=2)
+            full_stage_txt = f"STAGE {s_idx + 1:02d} · {sec_lbl}"
+            if len(full_stage_txt) > 22:
+                full_stage_txt = full_stage_txt[:21] + "…"
+            cx_s = 0.5 * (sx0 + sx1)
+            est_w = _text_width(full_stage_txt, 8.8) * unit_per_px + 2.0
+            stage_labels.append((cx_s, sx0, sx1, full_stage_txt, est_w))
+        stage_levels = _place_levels([(cx_s, w) for cx_s, _, _, _, w in stage_labels], levels=3, gap=1.0)
+        for (cx_s, sx0, sx1, full_stage_txt, est_w), lv in zip(stage_labels, stage_levels):
+            yl_s = -1.52 - lv * 0.34
+            lx_s = min(max(cx_s, est_w * 0.5 - 3.5), 103.0 - est_w * 0.5)
+            ax.plot([cx_s, lx_s], [-1.36, yl_s + 0.14], color=edge_ax, lw=0.7, ls=(0, (2, 2)), zorder=1)
+            ax.text(lx_s, yl_s, full_stage_txt, ha="center", va="top",
+                    fontsize=8.4, fontweight="bold", color=accent_c if theme == "dark" else tk["muted"], zorder=2)
 
         ax.axhline(0, color=tk["grid"], lw=0.9, ls=(0, (6, 4)), zorder=1)
 
@@ -2094,7 +2168,9 @@ def render_chain_overview_png(graph: dict, chain_run: dict, receivers: list[dict
 
         # ---------- Panel 2 (Bottom-Left): Multi-Wavelength Axial Beam Radius w(z) ----------
         ax2 = fig.add_subplot(gs[1, 0] if rec_spec else gs[1, :])
-        for _, el, za, zb_ in all_placed:
+        for uid, el, za, zb_ in all_placed:
+            shift = physical_offsets.get(uid, 0.) - offsets[uid]
+            za, zb_ = za + shift, zb_ + shift
             if zb_ - za > 1e-9 and _is_medium(el):
                 ax2.axvspan(za, zb_, color=tk["crystal_fill"], alpha=0.38 if theme == "dark" else 0.7, zorder=0)
                 ax2.text(0.5 * (za + zb_), 0.97, _display_name(el, 12), transform=ax2.get_xaxis_transform(),
@@ -2104,13 +2180,23 @@ def render_chain_overview_png(graph: dict, chain_run: dict, receivers: list[dict
             wl = tr["wl"]
             col = wavelength_color(wl, theme=theme)
             lbl = f"{wl:g} nm" if wl else tr["channel"]
-            zs = np.array([p[0] for p in tr["pts_t"]])
+            zs = np.asarray(tr["physical_z"])
             rs = np.array([p[1] for p in tr["pts_t"]]) * unit_k
             kw = {"label": lbl} if lbl not in plotted_lbl else {}
             plotted_lbl.add(lbl)
             ax2.plot(zs, rs, color=col, lw=2.5, zorder=4, **kw)
+            sagittal = np.array([p[1] for p in tr["pts_s"]]) * unit_k
+            if not np.allclose(sagittal, rs, rtol=1e-6, atol=0.):
+                s_lbl = lbl + " S"
+                s_kw = {"label": s_lbl} if s_lbl not in plotted_lbl else {}
+                plotted_lbl.add(s_lbl)
+                ax2.plot(zs, sagittal, color=col, lw=1.5, ls="--", **s_kw)
             ax2.fill_between(zs, 0, rs, color=col, alpha=0.07, zorder=1)
-        ax2.set_xlim(-total_z * 0.015, total_z * 1.015)
+        if traces:
+            extent = max(max(tr["physical_z"]) for tr in traces)
+            origin = min(min(tr["physical_z"]) for tr in traces)
+            pad = max(extent-origin, 1.) * .015
+            ax2.set_xlim(origin-pad, extent+pad)
         ax2.set_ylim(0, max_r * unit_k * 1.22)
         ax2.set_xlabel(_t(lang, "z_axis"), fontsize=10.5)
         ax2.set_ylabel(f"{_t(lang, 'radius')} ({unit})", fontsize=10.5)
@@ -2133,10 +2219,20 @@ def render_chain_overview_png(graph: dict, chain_run: dict, receivers: list[dict
             radii = rec_spec.get("radii_mm") or {}
             centers = rec_spec.get("centers_mm") or {}
             if isinstance(radii, dict) and radii.get("tangential") and radii.get("sagittal"):
-                ell = mpatches.Ellipse((float(centers.get("tangential") or 0.0), float(centers.get("sagittal") or 0.0)),
-                                       2.0 * float(radii["tangential"]), 2.0 * float(radii["sagittal"]),
+                cx_r = float(centers.get("tangential") or 0.0)
+                cy_r = float(centers.get("sagittal") or 0.0)
+                rt_r, rs_r = float(radii["tangential"]), float(radii["sagittal"])
+                ell = mpatches.Ellipse((cx_r, cy_r), 2.0 * rt_r, 2.0 * rs_r,
                                        fill=False, edgecolor="#38bdf8", lw=1.6, ls="--")
                 ax3.add_patch(ell)
+                half_fov = max(3.6 * max(rt_r, rs_r), 0.12 * max(rec_spec["x_max"] - rec_spec["x_min"], rec_spec["y_max"] - rec_spec["y_min"]))
+                x_lo = max(rec_spec["x_min"], cx_r - half_fov)
+                x_hi = min(rec_spec["x_max"], cx_r + half_fov)
+                y_lo = max(rec_spec["y_min"], cy_r - half_fov)
+                y_hi = min(rec_spec["y_max"], cy_r + half_fov)
+                if x_hi > x_lo and y_hi > y_lo:
+                    ax3.set_xlim(x_lo, x_hi)
+                    ax3.set_ylim(y_lo, y_hi)
             wl_rec = rec_spec.get("wavelength_nm")
             pw_rec = rec_spec.get("power_w")
             rw_rec = radii.get("tangential") if isinstance(radii, dict) else None

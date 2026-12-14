@@ -99,7 +99,9 @@ def provision(root, files):
         digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
     source = root / "versions" / digest.hexdigest()[:20]
     for name, data in files.items():
-        target = (source / name).resolve()
+        # Windows importlib accepts an untagged .pyd for stable-ABI extensions.
+        installed_name = name.removesuffix(".abi3.pyd") + ".pyd" if name.endswith(".abi3.pyd") else name
+        target = (source / installed_name).resolve()
         if not target.is_relative_to(source):
             raise ValueError("Invalid package entry")
         replace_file(target, data)
@@ -308,7 +310,8 @@ def main():
             provision(root, files)
             print(f"Self-test results: {root / 'verification' / 'latest.json'}", flush=True)
             connect(root, files, args.agent)
-            print("License management: run this installer with --license-status or --activate FILE.")
+            print(f'License status: py -3 "{root / "launch.py"}" --license-status')
+            print(f'Activate a license: py -3 "{root / "launch.py"}" --activate FILE.beamlicense')
     except (ValueError, OSError, KeyError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
         parser.exit(1, f"BeamWeft setup: {exc}\n")
 

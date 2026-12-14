@@ -4,17 +4,17 @@ const byId = id => document.getElementById(id);
 const english = {
   setup: 'Deployment', output: 'Full-chain sample', outputTitle: 'Real Full-Chain Simulation: 1064 → 1176.8 nm KGW Stimulated Raman Laser',
   license: 'Purchase & license', title: 'DETERMINISTIC LASER PHYSICS FOR YOUR AI AGENT.',
-  lead: 'Drop specs, datasheets, spreadsheets and beam images into a folder. Your Agent orchestrates 51 deterministic solvers — across hot cavities, Q-switched amplification, stimulated Raman, TMM coatings and 2D Fresnel diffraction — exporting report-ready schematics, 2D spot heatmaps and editable .beamweft projects.',
+  lead: 'Drop specs, datasheets, spreadsheets and beam images into a folder. Your Agent orchestrates 64 deterministic solvers — across hot cavities, active/passive Q-switching, SHG/THG/OPO/Raman, ultrafast CPA, TMM coatings and 2D Fresnel diffraction — exporting dark/light report-ready schematics, 2D spot heatmaps and editable .beamweft projects.',
   choose: 'Connect my Agent', seeOutput: 'Inspect 1064→1176.8 nm Raman chain', loading: 'Loading release details…', retry: 'Try again',
   statSolvers: 'Deterministic physics solvers', statTools: 'Symmetric MCP / CLI tools', statPrecision: 'Double-precision analytic accuracy', statOffline: 'Local offline solver & licensing',
   hudPump: 'Active Q-Switch Cavity · 16.0 W avg', hudRaman: '18 mm Nm-cut · 2f–2f Mode-Match f=42 mm', hudStokes: '1st-Order Stokes · 98.1 µJ (0.1 W seed)', hudSpot: 'Detector w = 620.7 µm · Peak 29.2 kW',
   copyAgent: 'Copy prompt for Agent', copyCommand: 'Copy command', firstRun: 'Run a real mission right after setup',
   prompt: 'Run a full-chain 1064 nm active Q-switched hot cavity → KGW (901 cm⁻¹) stimulated Raman 1176.8 nm Stokes system with BeamWeft. Inspect axial beam radii and 2D Stokes receiver spot, and export chain_overview.png plus an editable .beamweft project.',
   copyPrompt: 'Copy sample request', licenseTitle: 'Purchase, trial & license', edition: 'BeamWeft Agent Toolkit',
-  includes: '51 deterministic laser & optical solvers, 11 MCP/CLI tools, built-in SVG/PNG visualizer, zero-prescription Skill and .beamweft project export.',
-  system: 'Platform', runtime: 'Execution', local: '100% local & offline', solversLabel: 'Engine', solversVal: '51 solvers · Full-chain · Visuals', price: 'Price',
-  wechatCaption: 'Direct purchase or short-term trial via WeChat', copyWechat: 'Copy WeChat ID',
-  wechatTip: 'Add note "BeamWeft" with your BW1-... device code to receive an offline .beamlicense. Bundle unlocks both Desktop & Toolkit.',
+  includes: '64 deterministic laser & optical solvers, 13 MCP/CLI tools, built-in dark/light SVG/PNG visualizer, zero-prescription Skill and .beamweft project export.',
+  system: 'Platform', runtime: 'Execution', local: '100% local & offline', solversLabel: 'Engine', solversVal: '64 solvers · 13 tools · Full-chain', price: 'Price',
+  wechatCaption: 'Scan WeCom QR or email for purchase & free trial', wecomOrg: 'Tundrak · BeamWeft', wecomScan: 'Scan with WeChat / WeCom', copyEmail: 'Copy official email',
+  wechatTip: 'Scan WeCom QR or email contact@beamweft.com with your BW1-... device code for a free trial or offline .beamlicense. Bundle unlocks both Desktop & Toolkit.',
   download: 'Download installer (.pyz)', checkout: 'Purchase toolkit', share: 'Copy product page link',
   demoBody: 'Solved end-to-end by beamweft_chain: Stage 01 1064 nm active Q-switched hot cavity (16 W avg) → Stage 02 extracavity mode-matching & 18 mm KGW 901 cm⁻¹ stimulated Raman conversion (with phonon heat) → Stage 03 1176.82 nm Stokes collimation & 2D receiver irradiance map.',
   scope: 'Generated at 200 DPI by built-in visualizer.py · Zero manual stitching · Editable .beamweft exported', viewFull: 'Open full-res ↗', model: 'Download Raman chain JSON', plot: 'Download full-chain SVG', baseJson: 'Single-stage baseline',
@@ -33,8 +33,8 @@ const nameOf = host => host.id === 'generic' ? say('其他 Agent', 'Other agent'
 
 const hostInstructions = {
   antigravity: {
-    auto: ['安装器会自动合并 ~/.gemini/config/mcp_config.json 并把 Skill 安装到 ~/.agents/skills/beamweft/。安装完成后新开对话即可调用全部 11 项工具。',
-      'The installer merges ~/.gemini/config/mcp_config.json and installs the Skill into ~/.agents/skills/beamweft/. Start a new conversation to use all 11 tools.'],
+    auto: ['安装器会自动合并 ~/.gemini/config/mcp_config.json 并把 Skill 安装到 ~/.agents/skills/beamweft/。安装完成后新开对话即可调用全部 13 项工具。',
+      'The installer merges ~/.gemini/config/mcp_config.json and installs the Skill into ~/.agents/skills/beamweft/. Start a new conversation to use all 13 tools.'],
   },
   workbuddy: {
     auto: ['安装器会将 BeamWeft 加入当前用户的 WorkBuddy 配置。请在 WorkBuddy 的连接器中查看启用状态。',
@@ -156,14 +156,14 @@ function showAccess() {
   const download = safeLink(release.download_url);
   byId('access').hidden = false;
   byId('price-row').hidden = release.delivery === 'installer' || !release.price_label;
-  byId('price').textContent = release.price_label || say('微信咨询报价 / 支持申请试用', 'Contact on WeChat / Free trial');
+  byId('price').textContent = release.price_label || say('企业微信扫码 / 邮件咨询报价', 'Scan WeCom QR or email for pricing');
   setLink('checkout', checkout);
   setLink('download', download);
   byId('wechat-direct').hidden = Boolean(checkout);
   byId('share').hidden = !shareableProductUrl();
   const purchase = checkout
     ? say('在购买页查看价格和授权条款。', 'See the purchase page for pricing and terms. ')
-    : say('支持微信一对一购买与免费试用体验。', 'Direct purchase & short-term trial available via WeChat. ');
+    : say('支持企业微信扫码或官方邮箱联系采购与免费试用。', 'Direct purchase & short-term trial available via WeCom QR or email. ');
   const install = download || checkout
     ? say('安装后运行 --license-status 查看设备码，导入 .beamlicense 文件即可离线计算。',
       'Run --license-status after setup to get your device code, then import your .beamlicense offline.')
@@ -235,7 +235,7 @@ byId('agent-copy').onclick = () => {
   copy(start + location + finish + '\n\n' + selected.command);
 };
 byId('share').onclick = () => copy(shareableProductUrl());
-byId('wechat-copy').onclick = () => copy('13716482732');
+byId('email-copy').onclick = () => copy('contact@beamweft.com');
 byId('language').onclick = () => {
   language = language === 'zh' ? 'en' : 'zh';
   updateUrl('lang', language);

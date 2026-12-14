@@ -4,18 +4,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#050807">
-  <meta name="description" content="BeamWeft Agent Toolkit 0.3：将 51 项确定性激光物理求解器、受激拉曼/热腔/调Q/镀膜/衍射多段全链路与出版级光学可视化接入 Antigravity、Codex、Claude Code 等任意 AI Agent。">
-  <meta property="og:title" content="BeamWeft Agent Toolkit 0.3 · 激光光学仿真 AI 工具箱">
-  <meta property="og:description" content="51 项确定性激光物理求解器 + 11 项 MCP/CLI 工具 + 全链路非线性三维/二维出图，一键接入你的 AI Agent。">
+  <meta name="description" content="BeamWeft Agent Toolkit 0.3：将 64 项确定性激光物理求解器、13 项 MCP/CLI 工具、热腔/调Q/三倍频/拉曼/超快 CPA/镀膜/衍射多段全链路与出版级光学可视化一键接入 Antigravity、Codex、Claude Code 等任意 AI Agent。">
+  <meta property="og:site_name" content="BeamWeft">
+  <meta property="og:title" content="BeamWeft Agent Toolkit 0.3 · 64 求解器与 13 项 MCP 激光光学仿真 AI 工具箱">
+  <meta property="og:description" content="64 项确定性激光物理求解器 + 13 项 MCP/CLI 工具 + 全链路非线性三维/二维出图，纯本地离线一键接入你的 AI Agent。">
   <meta property="og:type" content="website">
-  <title>BeamWeft Agent Toolkit · 激光光学仿真 AI 工具箱</title>
-  <link rel="icon" href="data:,">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="BeamWeft Agent Toolkit 0.3 · 激光光学仿真 MCP/CLI AI 工具箱">
+  <meta name="twitter:description" content="64 项确定性激光物理求解器 + 13 项 MCP/CLI 工具，适配 Claude Code、Codex、Antigravity、WorkBuddy、TRAE 与 DeepSeek Harness。">
+  <title>BeamWeft Agent Toolkit · 激光光学仿真 MCP / AI 工具箱</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "BeamWeft Agent Toolkit",
+    "publisher": {
+      "@type": "Organization",
+      "name": "Tundrak",
+      "url": "https://beamweft.com/",
+      "email": "mailto:contact@beamweft.com"
+    },
+    "applicationCategory": "DeveloperApplication",
+    "applicationSubCategory": "MCP Server for Laser and Optical Simulation",
+    "operatingSystem": "Windows 10, Windows 11 (x64)",
+    "softwareVersion": "0.3.0",
+    "url": "https://beamweft.com/skills/beamweft-agent-toolkit/",
+    "downloadUrl": "https://github.com/Hewei603/BeamWeft-website/releases/download/v1.9.1/BeamWeft-Agent.pyz",
+    "description": "Local offline MCP server and CLI exposing 64 deterministic laser and optical physics solvers, 13 symmetric tools, full-chain SystemChain simulation, and publication-grade dark/light plotting for AI coding agents."
+  }
+  </script>
   <link rel="stylesheet" href="./site.css">
   <script defer src="./site.js"></script>
 </head>
 <body id="top">
   <header class="masthead"><div class="wrap masthead-inner">
-    <a class="brand" href="#top" aria-label="BeamWeft"><i aria-hidden="true"></i><span>BeamWeft</span><small class="brand-tag" lang="en">TOOLKIT 0.3</small></a>
+    <a class="brand" href="#top" aria-label="BeamWeft"><img class="brand-mark" src="./assets/icon-192.png" alt="" width="30" height="30"><span>BeamWeft</span><small class="brand-tag" lang="en">TOOLKIT 0.3</small></a>
     <nav aria-label="页面导航"><a href="#example" data-t="output">全链路样例</a><a href="#setup" data-t="setup">部署配置</a><a href="#license" data-t="license">购买与授权</a></nav>
     <button class="language" type="button" id="language" aria-label="Switch to English" lang="en">EN</button>
   </div></header>
@@ -30,7 +55,7 @@
       <div class="wrap hero-body">
         <p class="product-name" lang="en"><span class="pulse-dot" aria-hidden="true"></span>BEAMWEFT // AGENT TOOLKIT 0.3</p>
         <h1 id="title" data-t="title">给你的 AI Agent 装上确定性激光物理引擎</h1>
-        <p class="lead" data-t="lead">把任务书、器件 PDF、库存表和相机光斑图丢进文件夹——宿主 Agent 自主编排 51 项确定性物理求解器，从热腔振荡、调 Q 放大、受激拉曼、薄膜镀膜到 2D 菲涅耳衍射一次算通，直接交付出版级光路总图、二维光斑热图与可编辑 .beamweft 工程。</p>
+        <p class="lead" data-t="lead">把任务书、器件 PDF、库存表和相机光斑图丢进文件夹——宿主 Agent 自主编排 64 项确定性物理求解器，从热腔振荡、主被动调 Q、三倍频/拉曼/OPO、飞秒 CPA、薄膜镀膜到 2D 菲涅耳衍射一次算通，直接交付暗/白双底出版级光路总图、二维光斑热图与可编辑 .beamweft 工程。</p>
         <div class="actions">
           <a class="button primary" href="#setup"><span data-t="choose">一键接入我的 Agent</span><span aria-hidden="true">↓</span></a>
           <a class="button ghost" href="#example"><span data-t="seeOutput">查看 1064→1176.8 nm 拉曼全链路实算</span><span aria-hidden="true">↗</span></a>
@@ -38,8 +63,8 @@
       </div>
       <div class="telemetry-strip">
         <div class="wrap telemetry-grid">
-          <div class="telem-item"><strong lang="en">51</strong><span data-t="statSolvers">确定性物理求解器</span></div>
-          <div class="telem-item"><strong lang="en">11</strong><span data-t="statTools">MCP / CLI 对称工具</span></div>
+          <div class="telem-item"><strong lang="en">64</strong><span data-t="statSolvers">确定性物理求解器</span></div>
+          <div class="telem-item"><strong lang="en">13</strong><span data-t="statTools">MCP / CLI 对称工具</span></div>
           <div class="telem-item"><strong lang="en">≤ 8×10⁻¹⁶</strong><span data-t="statPrecision">双精度解析基准精度</span></div>
           <div class="telem-item"><strong lang="en">100%</strong><span data-t="statOffline">本地离线算力与验签</span></div>
         </div>
@@ -118,20 +143,27 @@
           <section class="license-card">
             <span class="corner tl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
             <h3 data-t="edition">BeamWeft AI 工具箱</h3>
-            <p class="license-lead" data-t="includes">51 项确定性激光与光学求解器、11 项 MCP/CLI 工具、内置出版级 SVG/PNG 可视化、零束缚 Skill 与 .beamweft 双向互通。</p>
+            <p class="license-lead" data-t="includes">64 项确定性激光与光学求解器、13 项 MCP/CLI 工具、内置暗/白双底出版级 SVG/PNG 可视化、零束缚 Skill 与 .beamweft 双向互通。</p>
             <div class="fact"><span data-t="system">运行平台</span><strong>Windows 10 / 11 x64</strong></div>
             <div class="fact"><span data-t="runtime">求解方式</span><strong data-t="local">纯本地离线 · 零数据上传</strong></div>
-            <div class="fact"><span data-t="solversLabel">内置能力</span><strong data-t="solversVal">51 求解器 · 全链路 · 可视化</strong></div>
+            <div class="fact"><span data-t="solversLabel">内置能力</span><strong data-t="solversVal">64 求解器 · 13 工具 · 全链路</strong></div>
             <div class="fact" id="price-row" hidden><span data-t="price">售价</span><strong id="price"></strong></div>
             <div id="access" hidden>
               <p id="access-note" aria-live="polite"></p>
               <div id="wechat-direct" class="wechat-direct" hidden>
-                <p class="wechat-caption" data-t="wechatCaption">微信一对一购买 / 申请免费体验证</p>
-                <div class="wechat-row">
-                  <strong class="wechat-num">13716482732</strong>
-                  <button type="button" class="button primary compact wechat-btn" id="wechat-copy" data-t="copyWechat">复制微信号</button>
+                <p class="wechat-caption" data-t="wechatCaption">企业微信扫码购买 / 申请免费体验证</p>
+                <div class="wecom-compact">
+                  <a class="wecom-qr-link" href="./assets/wecom-qr.png" target="_blank" rel="noreferrer" aria-label="查看高清企业微信二维码">
+                    <img src="./assets/wecom-qr.png" alt="Tundrak BeamWeft 企业微信联系二维码" width="118" height="118" loading="lazy">
+                  </a>
+                  <div class="wecom-compact-info">
+                    <strong data-t="wecomOrg">Tundrak · BeamWeft</strong>
+                    <span data-t="wecomScan">微信 / 企业微信扫一扫</span>
+                    <a class="wecom-email-link" href="mailto:contact@beamweft.com" lang="en">contact@beamweft.com</a>
+                    <button type="button" class="button ghost compact wechat-btn" id="email-copy" data-t="copyEmail">复制官方邮箱</button>
+                  </div>
                 </div>
-                <p class="wechat-tip" data-t="wechatTip">备注「BeamWeft」并发本机 BW1-... 设备码即可获发离线 .beamlicense；购买桌面+工具箱套装导入一次双向解锁。</p>
+                <p class="wechat-tip" data-t="wechatTip">扫码或发邮件至 contact@beamweft.com 并附本机 BW1-... 设备码，即可获发免费体验证或离线 .beamlicense；套装导入一次双向解锁桌面与工具箱。</p>
               </div>
               <a id="download" class="button primary" download hidden><span data-t="download">下载安装包 (.pyz)</span><span aria-hidden="true">↓</span></a>
               <a id="checkout" class="button primary" hidden><span data-t="checkout">前往购买</span><span aria-hidden="true">↗</span></a>
@@ -144,8 +176,14 @@
   </main>
 
   <footer class="footer-shell"><div class="wrap footer">
-    <a class="brand" href="#top"><i aria-hidden="true"></i><span>BeamWeft</span></a>
-    <a href="#top" data-t="top">回到顶部 ↑</a>
+    <div class="footer-brand">
+      <a class="brand" href="#top"><img class="brand-mark" src="./assets/icon-192.png" alt="" width="26" height="26"><span>BeamWeft</span></a>
+      <span class="brand-sub" lang="en">BY TUNDRAK</span>
+    </div>
+    <div class="footer-links">
+      <a href="mailto:contact@beamweft.com" lang="en">contact@beamweft.com</a>
+      <a href="#top" data-t="top">回到顶部 ↑</a>
+    </div>
   </div></footer>
 
   <div id="copy-status" role="status" aria-live="polite"></div>

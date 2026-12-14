@@ -4,12 +4,12 @@ Reference notes verified against reZonator 2 (double-precision agreement `0` to 
 linear, folded oblique, thick-lens, GRIN, and ring cavities), 2D FFT ISO 11146 thermal M²
 checks, and analytical SHG/Raman/Fresnel solutions.
 
-## Study Categories (51 Built-in Deterministic Studies)
+## Study Categories
 
 Always call `beamweft_schema("<method>")` (or `schema <method>`) before constructing inputs
 for an unfamiliar method; all input models use `extra="forbid"` and strict physical bounds.
 
-- **`resonators_optics`**: `analyze_optical_system`, `analyze_observation_planes`,
+- **`resonators_optics`**: `analyze_optical_system`, `analyze_observation_planes`, `analyze_cavity_misalignment`,
   `hermite_gaussian_cavity_mode`, `propagate_paraxial_sections`, `gaussian_fiber_injection`,
   `solve_port_network`, `spatial_port_field`, `compare_section_modes`,
   `compare_transverse_centers`, plus device laws (`aligned_lens_power`, `faraday_isolator`,
@@ -18,17 +18,17 @@ for an unfamiliar method; all input models use `extra="forbid"` and strict physi
   `coupled_laser_scan`, `scan_saved_thermal_cavity`, `scan_bound_thermal_cavity`,
   `search_coupled_laser_targets`, `four_level_modal_gain`, `measured_modal_gain`,
   `absorbed_mode_area`, `cw_roundtrip_balance`, `cw_saturated_output`, `active_q_switch`,
-  `frantz_nodvik_amplifier`.
+  `frantz_nodvik_amplifier`, `passive_q_switch`, `lookup_laser_medium`.
 - **`nonlinear_and_raman`**: `compute_phase_match`, `lookup_nonlinear_crystal`,
   `crystal_directional_conversion`, `resolved_crystal_pulse`, `single_pass_shg`,
-  `single_pass_sfg`, `single_pass_raman`, `prepare_crystal_drive`,
+  `single_pass_sfg`, `single_pass_dfg_opa`, `nanosecond_opo_model`, `intracavity_shg_cw`, `single_pass_raman`, `prepare_crystal_drive`,
   `nonlinear_waveform_cascade`, `waveform_receiver_readout`.
 - **`wave_ray_and_coatings`**: `propagate_coherent_field`, `sample_coherent_intensity_map`,
   `lens_focal_intensity`, `assemble_ray_bundle`, `propagate_ray_bundle`,
-  `sample_phase_space_source`, `compute_coating`, `compare_pulse_surface_load`.
+  `sample_phase_space_source`, `compute_coating`, `ultrafast_dispersion_compressor`, `ultrafast_pulse_propagation`, `compare_pulse_surface_load`.
 - **`measurement_and_fitting`**: `fit_beam_caustic`, `predict_caustic_widths`,
   `fit_power_curve`, `measure_image_moments`, `compare_intensity_maps`,
-  `fit_transverse_registration`.
+  `fit_transverse_registration`, `findlay_clay_analysis`, `caird_analysis`.
 - **`full_chain_adapters`**: `pump_budget_operating_points`.
 
 ## Detailed Caveats & Conventions
@@ -38,17 +38,13 @@ for an unfamiliar method; all input models use `extra="forbid"` and strict physi
      stability (`|m| < 1`), spot radius `w`, and wavefront curvature `R` are strictly
      invariant under `M -> -M`; only the sign of tangential `m` flips (relevant if analyzing
      odd-order Hermite–Gaussian Gouy phase or misalignment sensitivity).
-2. **Legacy `cavity_design` / `design.py` thermal-lens tolerance unit**:
-   - Note that standalone `design.thermal_lens_margin` reports in-medium dioptres
-     (`D_air / n`) when an intracavity crystal with `n > 1` is present, whereas
-     `coupled_laser_scan` / `thermo_resonator` internally multiplies back by `n` and works in
-     standard air-equivalent dioptres `D_air = 1000 / f_air_mm`. Always quote thermal lens
-     focal lengths with explicit air-equivalent vs in-medium basis.
-3. **2D Spatial Grid & Aperture Checks**:
-   - Default chain spatial snapshots use a `3.2 mm` transverse window (`256×256`, checked
-     against `192×192`). For beams with diameter approaching >1.5 mm or rapid divergence,
-     inspect `edge_fraction` and grid warnings in the solver receipt, or invoke
-     `propagate_coherent_field` directly with a custom window/sampling.
+2. **Thermal lens units**
+   - Design margins and coupled thermal solvers use air-equivalent power in dioptres with
+     `D_air = 1000 / thermal_focal_mm`. Inside the crystal, `internal_focal_mm = n * thermal_focal_mm`.
+     For existing design analysis requests, `thermal_f_mm` retains its internal-medium units.
+3. **Spatial sampling**
+   - Use the actual transverse window and grid convergence returned by the chain.
+     Axial profiles use each sample’s `system_z_mm` for distance along the physical route.
 4. **Local File Studies (`measure_image_moments`, `lens_focal_intensity`)**:
    - Pass `local_files={"image": "/abs/path/to/file.png"}` (or CLI `--file image=/path/to/file.png`)
      so the toolkit hashes and binds the file into the ephemeral case automatically.

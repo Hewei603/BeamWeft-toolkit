@@ -6,6 +6,8 @@ import json
 import math
 import mimetypes
 import os
+import shutil
+import zipfile
 import sys
 from importlib.util import find_spec
 from pathlib import Path
@@ -42,70 +44,39 @@ from sqlalchemy.orm import Session
 from app import license_edition
 from app.auth.security import Principal
 from app.case_package import write_package
+from app.open_case import open_stream
+from app.storage_paths import database_path
+from sqlalchemy.engine import URL
 from app.commercial_license import MAX_LICENSE_SIZE, LicenseError, install_license, license_status, require_entitlement
 from app.database import Base
-from app.models import Attachment, ExperimentCase
-from app.physics.materials import MaterialError, available_materials, index_info, load_materials
+from app.models import Attachment, CaseModule, CaseModuleFile, ExperimentCase, GeneratedContent
+from app.physics.materials import (
+    MaterialError, available_materials, index_info, load_materials,
+)
 from app.version import APP_VERSION
 # Load the numerical DLLs before the MCP reader thread blocks in Windows stdio.
 from app.workbench.chain_graph import ChainSubmission, SystemChain, receiver_intensity, run_chain, save_chain
 from app.workbench.optics import OpticalScan, OpticalScan2D, scan_system, scan_system_2d
-from app.workbench.projects import OpticalProject, SaveProject, save_project
+from app.workbench.projects import OpticalProject, SaveProject, save_project, current_project_input
 from app.workbench.studies import BUILTINS, run_study
+from app.workbench.study_categories import study_category as _study_category
 
 
 if not source_checkout and not license_edition.COMMERCIAL_BUILD:
     raise SystemExit("Commercial verification settings are missing. Reinstall the official BeamWeft Agent Toolkit.")
 
 
-STUDY_CATEGORIES = {
-    "resonators_optics": {
-        "analyze_optical_system", "analyze_observation_planes", "hermite_gaussian_cavity_mode",
-        "propagate_paraxial_sections", "gaussian_fiber_injection", "solve_port_network",
-        "spatial_port_field", "compare_section_modes", "compare_transverse_centers",
-        "aligned_lens_power", "faraday_isolator", "principal_axis_transmission", "active_q_gate_transmission",
-    },
-    "thermo_and_laser_dynamics": {
-        "radial_heat_balance", "side_cooled_crystal_response", "coupled_laser_scan",
-        "scan_saved_thermal_cavity", "scan_bound_thermal_cavity", "search_coupled_laser_targets",
-        "four_level_modal_gain", "measured_modal_gain", "absorbed_mode_area",
-        "cw_roundtrip_balance", "cw_saturated_output", "active_q_switch", "frantz_nodvik_amplifier",
-    },
-    "nonlinear_and_raman": {
-        "compute_phase_match", "lookup_nonlinear_crystal", "crystal_directional_conversion",
-        "resolved_crystal_pulse", "single_pass_shg", "single_pass_sfg", "single_pass_raman",
-        "prepare_crystal_drive", "nonlinear_waveform_cascade", "waveform_receiver_readout",
-    },
-    "wave_ray_and_coatings": {
-        "propagate_coherent_field", "sample_coherent_intensity_map", "lens_focal_intensity",
-        "assemble_ray_bundle", "propagate_ray_bundle", "sample_phase_space_source",
-        "compute_coating", "compare_pulse_surface_load",
-    },
-    "measurement_and_fitting": {
-        "fit_beam_caustic", "predict_caustic_widths", "fit_power_curve",
-        "measure_image_moments", "compare_intensity_maps", "fit_transverse_registration",
-    },
-    "full_chain_adapters": {
-        "pump_budget_operating_points",
-    },
-}
-
-
 def study_registry():
     return {study.name: (study, "BeamWeft") for study in BUILTINS}
 
 
-def _study_category(name):
-    for category, members in STUDY_CATEGORIES.items():
-        if name in members:
-            return category
-    return "other"
+def _cavity_type(mode):
+    return {"ring": "ring", "standing_wave": "linear"}.get(mode, "custom")
 
 
 def activation_help():
-    return ("在 Agent 中调用 beamweft_license_status，或在安装包所在目录运行 py -3 .\\BeamWeft-Agent.pyz "
-            "--license-status 获取设备码。取得工具箱或套装授权后，用 py -3 .\\BeamWeft-Agent.pyz "
-            "--activate FILE 导入 .beamlicense 文件。")
+    launcher = r'py -3 "$env:LOCALAPPDATA\BeamWeft\AgentToolkit\launch.py"'
+    return f"设备码：{launcher} --license-status。导入许可证：{launcher} --activate <file.beamlicense>。"
 
 
 def _require_toolkit_license():
@@ -123,6 +94,8 @@ def entitlement():
 
 
 def activate(path):
+    if isinstance(path, str) and path.lstrip().startswith("{"):
+        return install_license(path, "toolkit")
     with Path(path).expanduser().open("rb") as stream:
         data = stream.read(MAX_LICENSE_SIZE + 1)
     if len(data) > MAX_LICENSE_SIZE:
@@ -147,7 +120,28 @@ def _json_clean(value):
     return value
 
 
-def _compact_inline(value, *, max_list=60, depth=0):
+def _scan_landmarks(rows):
+    if not rows or not isinstance(rows[0], dict) or "value" not in rows[0]:
+        return {}
+    selected = {0, len(rows) - 1}
+    for plane in ("tangential", "sagittal"):
+        last = None
+        observables = {}
+        for i, row in enumerate(rows):
+            data = row.get(plane) or {}
+            stable = data.get("stable")
+            if i and stable != last:
+                selected.update((i - 1, i))
+            last = stable
+            for key, value in (("m", data.get("m")), ("radius", (data.get("output") or {}).get("radius_mm"))):
+                if isinstance(value, (int, float)) and math.isfinite(value):
+                    observables.setdefault(key, []).append((value, i))
+        for values in observables.values():
+            selected.update((min(values)[1], max(values)[1]))
+    return {"landmarks": [{"index": i, "row": rows[i]} for i in sorted(selected)]}
+
+
+def _compact_inline(value, *, max_list=200, depth=0):
     """Keep MCP/CLI inline return compact while full untruncated data lives in artifacts on disk."""
     if depth > 6:
         return "<nested-in-artifact>"
@@ -155,7 +149,7 @@ def _compact_inline(value, *, max_list=60, depth=0):
         if len(value) > max_list:
             sample = [_compact_inline(value[0], max_list=12, depth=depth + 1),
                       _compact_inline(value[-1], max_list=12, depth=depth + 1)]
-            return {"_truncated_length": len(value), "first_and_last": sample,
+            return {"_truncated_length": len(value), "first_and_last": sample, **_scan_landmarks(value),
                     "note": "Full array saved in result.json / run.json"}
         if value and isinstance(value[0], list) and len(value) * len(value[0]) > 400:
             return {"_truncated_2d_shape": [len(value), len(value[0])],
@@ -208,7 +202,7 @@ def capabilities(include_schema=False):
         "tools": [
             "beamweft_capabilities", "beamweft_catalog", "beamweft_schema", "beamweft_materials",
             "beamweft_run", "beamweft_scan", "beamweft_study", "beamweft_chain", "beamweft_render",
-            "beamweft_example", "beamweft_license_status",
+            "beamweft_example", "beamweft_license_status", "beamweft_inspect_package", "beamweft_license_activate",
         ],
         "study_count": len(reg),
         "material_count": len(available_materials()),
@@ -223,7 +217,7 @@ def capabilities(include_schema=False):
         ],
         "units": {"length": "mm", "wavelength": "nm", "radius": "mm", "power": "W", "energy": "J", "angle": "deg"},
         "example_input": example_model(),
-        "usage": "Use beamweft_catalog to list all 51 studies and beamweft_schema(target) to inspect exact input contracts on demand.",
+        "usage": "Use beamweft_catalog to list all registered studies and beamweft_schema(target) to inspect exact input contracts on demand.",
         "scope": "Deterministic physics solvers with explicit convergence, conservation and validity receipts. "
                  "Cold-cavity stability alone never establishes lasing, output power or M².",
         "registered_device_runtime": find_spec("app.workbench.tools") is not None,
@@ -276,6 +270,9 @@ def describe_schema(target):
         "optical_scan_2d": ("OpticalScan2D", "2D parameter map over two OpticalSystem element parameters.", OpticalScan2D.model_json_schema),
         "system_chain": ("SystemChain", "Multi-section optical system graph connecting LayoutNodes and StudyNodes via ChainEdges and PhysicalLinks.", SystemChain.model_json_schema),
     }
+    if key == "layout_ports":
+        from app.workbench.project_outputs import layout_port_schema
+        return {"target": key, "ports": layout_port_schema()}
     if key in builtins:
         title, scope, fn = builtins[key]
         return {"target": key, "kind": "builtin", "title": title, "scope": scope, "schema": fn()}
@@ -284,6 +281,7 @@ def describe_schema(target):
         close = [name for name in sorted(reg) if key.casefold() in name.casefold()][:10]
         raise ValueError(f"Unknown target '{key}'. Use beamweft_catalog to list methods. Close matches: {close}")
     study, provider = reg[key]
+    from app.workbench.studies import row_port_templates
     desc = study.describe(provider)
     return {
         "target": key,
@@ -297,11 +295,12 @@ def describe_schema(target):
         "input_ports": list(study.input_ports.keys()),
         "output_ports": list(study.output_ports.keys()),
         "schema": study.inputs.model_json_schema(),
+        "row_outputs": row_port_templates(study),
         "input_summary_spec": desc.get("inputs", []),
     }
 
 
-def query_materials(material=None, wavelength_nm=None):
+def query_materials(material=None, wavelength_nm=None, temperature_c=20.):
     data = load_materials()
     if not material:
         entries = []
@@ -336,15 +335,24 @@ def query_materials(material=None, wavelength_nm=None):
                 })
         return {"query": material, "matches": matches}
     try:
-        info = index_info(material, float(wavelength_nm))
+        info = index_info(material, float(wavelength_nm), temperature_c)
     except MaterialError as exc:
         raise ValueError(str(exc)) from exc
+    dispersion = {}
+    if info.in_range and math.isfinite(info.n) and info.wavelength_nm > 0:
+        from app.physics.materials import group_index, gvd_fs2_per_mm, tod_fs3_per_mm
+
+        dispersion = {
+            "group_index": group_index(info.material, info.wavelength_nm, temperature_c),
+            "gvd_fs2_per_mm": gvd_fs2_per_mm(info.material, info.wavelength_nm, temperature_c),
+            "tod_fs3_per_mm": tod_fs3_per_mm(info.material, info.wavelength_nm, temperature_c),
+        }
     entry = data[info.material]
     lo, hi = entry.get("valid_range_um", [0.0, math.inf])
     return _json_clean({
         "material": info.material,
         "name": entry.get("name", info.material),
-        "wavelength_nm": info.wavelength_nm,
+        "wavelength_nm": info.wavelength_nm, "temperature_c": temperature_c, **dispersion,
         "n": info.n,
         "k": info.k,
         "in_range": info.in_range,
@@ -354,8 +362,68 @@ def query_materials(material=None, wavelength_nm=None):
     })
 
 
-def calculate(model, output=None):
+def _is_bundle(value):
+    return isinstance(value, (Path, str)) and Path(value).suffix.lower() == ".beamweft"
+
+
+def _replay_bundle(package, output, kind=None, scan_options=None):
+    with TemporaryDirectory(prefix="beamweft-replay-") as temp:
+        with Path(package).expanduser().open("rb") as stream:
+            folder, marker = open_stream(stream, Path(temp), hashlib.file_digest(stream, "sha256").hexdigest())
+        engine = create_engine(URL.create("sqlite", database=str(database_path(folder))))
+        context = (engine, marker["case_id"])
+        try:
+            with Session(engine) as db:
+                records = db.query(GeneratedContent).filter_by(case_id=marker["case_id"]).order_by(GeneratedContent.id.desc())
+                def latest(*types):
+                    return records.filter(GeneratedContent.content_type.in_(types)).first()
+                project = latest("optical_project", "optical_snapshot")
+                chain = latest("system_chain")
+                study = latest("scientific_study")
+                if kind and kind.startswith("scan_"):
+                    mode = kind[5:]
+                    if scan_options is not None and project:
+                        spec = {**scan_options, "system": project.content["project"]["system"]}
+                    else:
+                        scan = next((r for r in records.filter_by(content_type="optical_scan")
+                                     if str(r.content.get("dimensions", 2)) + "d" == mode), None)
+                        if scan is None:
+                            raise ValueError("请选择扫描轴和范围，或打开已保存该维度扫描的工程。")
+                        spec = scan.content["configuration"]
+                    return run_scan(spec, mode, output, _context=context)
+                if kind == "chain" or kind is None and marker.get("opening_chain_id"):
+                    if chain is None:
+                        raise ValueError("工程不包含全链路。")
+                    return execute_chain(chain.content["graph"], output, _context=context)
+                if project is not None and not marker.get("opening_study_id"):
+                    return calculate(project.content["project"], output, _context=context)
+                if chain and not study:
+                    return execute_chain(chain.content["graph"], output, _context=context)
+                if study:
+                    data = study.content
+                    return execute_study(data["definition"]["name"], data["inputs"], output, _context=context)
+                raise ValueError("工程不包含可复算的光路、全链路或分析记录。")
+        finally:
+            engine.dispose()
+
+
+def _case_session(context, title, mode):
+    if context is not None:
+        return context
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        case = ExperimentCase(title=title, cavity_type=_cavity_type(mode), goal="")
+        db.add(case)
+        db.commit()
+        return engine, case.id
+
+
+def calculate(model, output=None, *, _context=None):
     _require_toolkit_license()
+    if _is_bundle(model):
+        return _replay_bundle(model, output)
+    model = _load_json_arg(model, "project")
     request = SaveProject.model_validate({"project": model, "change_note": "Computed with BeamWeft Agent Toolkit"})
     project = request.project
     if find_spec("app.workbench.tools") is None:
@@ -370,19 +438,20 @@ def calculate(model, output=None):
     with TemporaryDirectory(dir=root, prefix=".beamweft-") as stage:
         folder = Path(stage) / "run"
         folder.mkdir()
-        engine = create_engine("sqlite://")
+        engine, case_id = _case_session(_context, project.title, project.system.mode)
         try:
-            Base.metadata.create_all(engine)
             with Session(engine) as session:
-                case = ExperimentCase(title=project.title, cavity_type=project.system.mode, goal="")
-                session.add(case)
-                session.flush()
+                case = session.get(ExperimentCase, case_id)
+                head = current_project_input(session, case_id, summary=True)
+                if head:
+                    request = request.model_copy(update={"base_revision_id": head["revision_id"]})
                 saved = save_project(session, case.id, request)
                 result = saved["analysis"]
                 write_package(session, case, folder / "project.beamweft", Principal("agent-toolkit", "user"),
                               opening_revision_id=saved["revision_id"])
         finally:
-            engine.dispose()
+            if _context is None:
+                engine.dispose()
         save_json(saved["project"], folder / "model.json")
         save_json(result, folder / "result.json")
         artifacts = {"project": "project.beamweft", "model": "model.json", "result": "result.json"}
@@ -418,11 +487,14 @@ def calculate(model, output=None):
     })
 
 
-def run_scan(scan, mode="1d", output=None):
+def run_scan(scan, mode="1d", output=None, scan_options=None, *, _context=None):
     _require_toolkit_license()
     mode_key = str(mode).strip().lower()
     if mode_key not in {"1d", "2d"}:
         raise ValueError("Scan mode must be '1d' or '2d'.")
+    if _is_bundle(scan):
+        return _replay_bundle(scan, output, "scan_" + mode_key, scan_options)
+    scan = _load_json_arg(scan, "scan_" + mode_key)
     result = scan_system(scan) if mode_key == "1d" else scan_system_2d(scan)
     root = _run_root(output)
     run_id = uuid4().hex
@@ -432,7 +504,25 @@ def run_scan(scan, mode="1d", output=None):
         folder.mkdir()
         save_json(scan, folder / "scan.json")
         save_json(result, folder / "result.json")
-        artifacts = {"scan": "scan.json", "result": "result.json"}
+        title = f"Optical scan {mode_key.upper()}"
+        engine, case_id = _case_session(_context, title, scan["system"]["mode"])
+        try:
+            with Session(engine) as db:
+                case = db.get(ExperimentCase, case_id)
+                head = current_project_input(db, case.id)
+                data = {**(head["project"] if head else {"title": title}), "system": scan["system"]}
+                project = save_project(db, case.id, SaveProject(project=data, change_note="Toolkit scan input",
+                                       base_revision_id=head["revision_id"] if head else None))
+                db.add(GeneratedContent(case_id=case.id, content_type="optical_scan",
+                                        content={"dimensions": int(mode_key[0]), "configuration": scan, "scan": result,
+                                                 "project_revision_id": project["revision_id"]}))
+                db.flush()
+                write_package(db, case, folder / "project.beamweft", Principal("agent-toolkit", "user"),
+                              opening_revision_id=project["revision_id"])
+        finally:
+            if _context is None:
+                engine.dispose()
+        artifacts = {"project": "project.beamweft", "scan": "scan.json", "result": "result.json"}
         scan_svg = render_scan_1d(scan, result) if mode_key == "1d" else render_scan_2d(scan, result)
         if scan_svg:
             (folder / "scan.svg").write_text(scan_svg, encoding="utf-8")
@@ -441,7 +531,7 @@ def run_scan(scan, mode="1d", output=None):
     return _json_clean({
         "run_id": run_id, "toolkit_version": TOOLKIT_VERSION, "engine_version": APP_VERSION,
         "mode": mode_key,
-        "result": _compact_inline(result, max_list=40),
+        "result": _compact_inline(result),
         "artifacts": {role: str(destination / filename) for role, filename in artifacts.items()},
     })
 
@@ -458,7 +548,7 @@ def _set_nested(mapping, dot_path, value):
     cur[parts[-1]] = value
 
 
-def execute_study(method, inputs, output=None, local_files=None):
+def execute_study(method, inputs, output=None, local_files=None, *, _context=None):
     _require_toolkit_license()
     reg = study_registry()
     if method not in reg:
@@ -472,13 +562,10 @@ def execute_study(method, inputs, output=None, local_files=None):
     with TemporaryDirectory(dir=root, prefix=".beamweft-") as stage:
         folder = Path(stage) / "run"
         folder.mkdir()
-        engine = create_engine("sqlite://")
+        engine, case_id = _case_session(_context, f"{study.title} ({method})", "custom")
         try:
-            Base.metadata.create_all(engine)
             with Session(engine) as session:
-                case = ExperimentCase(title=f"{study.title} ({method})", cavity_type="study", goal="")
-                session.add(case)
-                session.flush()
+                case = session.get(ExperimentCase, case_id)
                 if local_files:
                     for field_path, raw_path in local_files.items():
                         src = Path(raw_path).expanduser().resolve()
@@ -496,9 +583,11 @@ def execute_study(method, inputs, output=None, local_files=None):
             result = run_study(engine, case_id, study, provider, payload)
             with Session(engine) as session:
                 case = session.get(ExperimentCase, case_id)
-                write_package(session, case, folder / "project.beamweft", Principal("agent-toolkit", "user"))
+                write_package(session, case, folder / "project.beamweft", Principal("agent-toolkit", "user"),
+                              opening_study_id=result["study_record"]["id"])
         finally:
-            engine.dispose()
+            if _context is None:
+                engine.dispose()
         save_json(payload, folder / "inputs.json")
         save_json(result, folder / "result.json")
         artifacts = {"project": "project.beamweft", "inputs": "inputs.json", "result": "result.json"}
@@ -529,9 +618,15 @@ def execute_study(method, inputs, output=None, local_files=None):
     })
 
 
-def execute_chain(graph, output=None):
+def execute_chain(graph, output=None, *, _context=None):
     _require_toolkit_license()
     reg = study_registry()
+    if _is_bundle(graph):
+        return _replay_bundle(graph, output, "chain")
+    graph = _load_json_arg(graph, "chain")
+    if "stages" in graph:
+        from app.workbench.chain_builder import compile_laser_chain
+        graph = compile_laser_chain(graph)
     submission = ChainSubmission.model_validate({"graph": graph})
     root = _run_root(output)
     run_id = uuid4().hex
@@ -541,14 +636,9 @@ def execute_chain(graph, output=None):
     with TemporaryDirectory(dir=root, prefix=".beamweft-") as stage:
         folder = Path(stage) / "run"
         folder.mkdir()
-        engine = create_engine("sqlite://")
+        engine, case_id = _case_session(_context, submission.graph.title, "custom")
         try:
-            Base.metadata.create_all(engine)
             with Session(engine) as session:
-                case = ExperimentCase(title=submission.graph.title, cavity_type="system_chain", goal="")
-                session.add(case)
-                session.commit()
-                case_id = case.id
                 saved_chain = save_chain(session, case_id, submission, registry=reg)
                 chain_id = saved_chain["id"]
             chain_run = run_chain(engine, case_id, chain_id, reg)
@@ -574,9 +664,11 @@ def execute_chain(graph, output=None):
                         receiver_files[f"receiver_{uid}_svg"] = f"receiver-{uid}.svg"
                         receiver_files[f"receiver_{uid}_png"] = f"receiver-{uid}.png"
                 case = session.get(ExperimentCase, case_id)
-                write_package(session, case, folder / "project.beamweft", Principal("agent-toolkit", "user"))
+                write_package(session, case, folder / "project.beamweft", Principal("agent-toolkit", "user"),
+                              opening_chain_id=chain_id)
         finally:
-            engine.dispose()
+            if _context is None:
+                engine.dispose()
         save_json(saved_chain["graph"], folder / "chain.json")
         save_json(chain_run, folder / "run.json")
         artifacts = {"project": "project.beamweft", "chain": "chain.json", "run": "run.json", **receiver_files}
@@ -597,10 +689,13 @@ def execute_chain(graph, output=None):
     nodes_summary = []
     for step in chain_run.get("nodes", []):
         entry = {k: step[k] for k in ("uid", "status", "model_status", "summary", "message", "warnings", "blocked_by") if k in step}
+        entry["issues"] = step.get("issues") or []
         if "outputs" in step:
             entry["scalar_outputs"] = {
                 port: info["value"] for port, info in step["outputs"].items()
-                if isinstance(info, dict) and "value" in info and not isinstance(info["value"], list)
+                if isinstance(info, dict) and "value" in info and (not isinstance(info["value"], (list, dict))
+                   or isinstance(info["value"], list) and len(info["value"]) == 2
+                   and all(type(x) in (float, int) for x in info["value"]))
             }
         nodes_summary.append(entry)
     return _json_clean({
@@ -739,6 +834,18 @@ def render_artifacts(source, kind="auto", theme="light", title=None, output=None
     return {"source": str(src), "kind": kind_key, "theme": theme_key, "artifacts": written}
 
 
+def run_example(output=None, template=None):
+    if template:
+        from app.workbench.chain_builder import chain_examples
+        examples = chain_examples()
+        if template == "list":
+            return {"templates": list(examples)}
+        if template not in examples:
+            raise ValueError(f"Available templates: {', '.join(examples)}")
+        return execute_chain(examples[template], output)
+    return calculate(example_model(), output)
+
+
 def serve():
     from mcp.server.fastmcp import FastMCP
 
@@ -753,7 +860,7 @@ def serve():
 
     @server.tool()
     def beamweft_catalog(category: str | None = None, query: str | None = None) -> dict:
-        """List or search all 51 deterministic BeamWeft physics studies (resonators, thermo-optics, Q-switch, amplifiers, SHG/SFG/Raman, coatings, Fresnel diffraction, data fitting)."""
+        """List or search all registered deterministic BeamWeft physics studies (resonators, thermo-optics, Q-switch, amplifiers, SHG/SFG/Raman, coatings, Fresnel diffraction, data fitting)."""
         return catalog(category, query)
 
     @server.tool()
@@ -762,29 +869,36 @@ def serve():
         return describe_schema(target)
 
     @server.tool()
-    def beamweft_materials(material: str | None = None, wavelength_nm: float | None = None) -> dict:
+    def beamweft_materials(material: str | None = None, wavelength_nm: float | None = None, temperature_c: float = 20.) -> dict:
         """List built-in optical dispersion materials or compute complex refractive index n, k and validity bounds at wavelength_nm."""
-        return query_materials(material, wavelength_nm)
+        return query_materials(material, wavelength_nm, temperature_c)
 
     @server.tool()
     def beamweft_license_status() -> dict:
         """Read local toolkit entitlement and device request. Works before purchase and offline."""
         return entitlement()
 
-    @server.tool()
-    def beamweft_example(output: str | None = None) -> dict:
-        """Run the built-in Gaussian lens reference calculation and export project.beamweft, profile.svg and result.json."""
-        return calculate(example_model(), output)
+    server.tool()(beamweft_inspect_package)
 
     @server.tool()
-    def beamweft_run(model: dict, output: str | None = None) -> dict:
+    def beamweft_license_activate(certificate: str) -> dict:
+        """Activate this device using a signed certificate file or JSON certificate text."""
+        return activate(certificate)
+
+    @server.tool()
+    def beamweft_example(output: str | None = None, template: str | None = None) -> dict:
+        """Run the built-in Gaussian lens reference calculation and export project.beamweft, profile.svg and result.json."""
+        return run_example(output, template)
+
+    @server.tool()
+    def beamweft_run(model: dict | str, output: str | None = None) -> dict:
         """Evaluate an OpticalProject (single-pass, standing-wave or ring cavity, incident paths, observation planes, port network) and export project.beamweft + profile.svg."""
         return calculate(model, output)
 
     @server.tool()
-    def beamweft_scan(scan: dict, mode: str = "1d", output: str | None = None) -> dict:
+    def beamweft_scan(scan: dict | str, mode: str = "1d", output: str | None = None, scan_options: dict | None = None) -> dict:
         """Run a 1D ('1d') or 2D ('2d') paraxial parameter scan (stability windows, spot radius / waist maps) on an OpticalSystem."""
-        return run_scan(scan, mode, output)
+        return run_scan(scan, mode, output, scan_options)
 
     @server.tool()
     def beamweft_study(method: str, inputs: dict, output: str | None = None, local_files: dict[str, str] | None = None) -> dict:
@@ -792,7 +906,7 @@ def serve():
         return execute_study(method, inputs, output, local_files)
 
     @server.tool()
-    def beamweft_chain(graph: dict, output: str | None = None) -> dict:
+    def beamweft_chain(graph: dict | str, output: str | None = None) -> dict:
         """Run a full multi-section SystemChain (LayoutNodes + StudyNodes + ChainEdges + PhysicalLinks + 2D spatial snapshots) and export an editable project.beamweft + layout/profile/receiver figures."""
         return execute_chain(graph, output)
 
@@ -817,10 +931,87 @@ def _parse_kv_files(pairs):
     return mapping
 
 
-def _load_json_arg(path_or_dash):
+def beamweft_inspect_package(package: str, extract_to: str | None = None) -> dict:
+    """Read native documents through the same integrity-checked importer as the desktop."""
+    path = Path(package).expanduser().resolve()
+    with TemporaryDirectory(prefix="beamweft-inspect-") as temp:
+        with path.open("rb") as stream:
+            folder, marker = open_stream(stream, Path(temp), hashlib.file_digest(stream, "sha256").hexdigest())
+        engine = create_engine(URL.create("sqlite", database=str(database_path(folder))))
+        try:
+            with Session(engine) as db:
+                from app.case_package import record
+                case = db.get(ExperimentCase, marker["case_id"])
+                output = {"case": _json_clean(json.loads(json.dumps(record(case), default=str))),
+                          "optical_projects": [], "system_chains": [], "scientific_studies": [],
+                          "attachments": [], "scans": [], "extracted": {}}
+                for row in db.query(GeneratedContent).filter_by(case_id=case.id).order_by(GeneratedContent.id):
+                    data = row.content or {}
+                    if row.content_type in {"optical_project", "optical_snapshot"} and "project" in data:
+                        output["optical_projects"].append({"id": row.id, "project": data["project"],
+                            "kind": row.content_type, "generated_at": row.generated_at.isoformat() if row.generated_at else None,
+                            "change_note": data.get("change_note")})
+                    elif row.content_type == "system_chain":
+                        output["system_chains"].append({"id": row.id, "graph": data["graph"]})
+                    elif row.content_type == "scientific_study":
+                        result = data.get("output") or {}
+                        output["scientific_studies"].append({"id": row.id, "method": data["definition"]["name"],
+                            "summary": result.get("summary", data.get("summary")), "status": result.get("status", "completed")})
+                    elif row.content_type == "optical_scan":
+                        output["scans"].append({"id": row.id, "mode": f"{data.get('dimensions', 2)}d",
+                                                "scan": data.get("configuration")})
+                dest = Path(extract_to).expanduser().resolve() if extract_to else None
+                if dest:
+                    dest.mkdir(exist_ok=True, parents=True)
+                    for group, key, name in (("optical_projects", "project", "project.json"), ("system_chains", "graph", "chain.json")):
+                        if output[group]:
+                            target = dest / name
+                            if target.is_symlink():
+                                raise ValueError(f"Output file is a symbolic link: {name}")
+                            save_json(output[group][-1][key], target)
+                            output["extracted"][key] = str(target)
+                case_files = db.query(Attachment).filter_by(case_id=case.id).order_by(Attachment.id)
+                module_files = db.query(CaseModuleFile).join(CaseModule).filter(CaseModule.case_id == case.id).order_by(CaseModuleFile.id)
+                for item in (*case_files, *module_files):
+                    group = "module_files" if isinstance(item, CaseModuleFile) else "attachments"
+                    entry = {"id": item.id, "filename": item.filename, "sha256": item.content_hash,
+                             "relative_path": getattr(item, "relative_path", None), "kind": group}
+                    if group == "module_files":
+                        entry["module_id"] = item.module_id
+                    if dest:
+                        # Native documents may carry duplicate filenames and arbitrary relative paths.
+                        target = dest / group / str(item.id) / Path(item.filepath).name
+                        if not target.resolve().is_relative_to(dest):
+                            raise ValueError("Invalid attachment destination")
+                        target.parent.mkdir(exist_ok=True, parents=True)
+                        shutil.copyfile(item.filepath, target)
+                        entry["extracted_path"] = str(target)
+                    output["attachments"].append(entry)
+                return output
+        finally:
+            engine.dispose()
+
+
+def _load_json_arg(path_or_dash, kind=None):
+    if isinstance(path_or_dash, dict):
+        return path_or_dash
     if str(path_or_dash) == "-":
         return json.loads(sys.stdin.read())
-    return json.loads(Path(path_or_dash).read_text(encoding="utf-8-sig"))
+    path = Path(path_or_dash).expanduser()
+    if path.suffix.lower() == ".beamweft":
+        info = beamweft_inspect_package(path)
+        if kind == "chain" and info["system_chains"]:
+            return info["system_chains"][-1]["graph"]
+        if kind and kind.startswith("scan_"):
+            for row in reversed(info["scans"]):
+                if row.get("scan") and row.get("mode") == kind[5:]:
+                    return row["scan"]
+            raise ValueError("工程未保存该维度的扫描轴。请提供扫描范围及参数。")
+        if kind in {None, "project"} and info["optical_projects"]:
+            return info["optical_projects"][-1]["project"]
+        raise ValueError(f"工程中没有可执行的 {kind} 记录。")
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
 
 
 def main():
@@ -836,12 +1027,18 @@ def main():
     sch.add_argument("target")
     mat = commands.add_parser("materials", help="List built-in materials or evaluate index at wavelength_nm")
     mat.add_argument("material", nargs="?", default=None)
+    mat.add_argument("--temperature-c", type=float, default=20.)
     mat.add_argument("--wavelength", type=float, default=None, dest="wavelength_nm")
     license_cmd = commands.add_parser("license", help="View device request or import an offline license")
     licensing = license_cmd.add_subparsers(dest="license_command", required=True)
     licensing.add_parser("status", help="Display this device request and toolkit entitlement")
     licensing.add_parser("activate", help="Import a signed toolkit or bundle license").add_argument("file", type=Path)
-    commands.add_parser("example", help="Compute a synthetic Gaussian lens example").add_argument("--output", type=Path)
+    ex = commands.add_parser("example", help="Compute a built-in reference model")
+    ex.add_argument("--output", type=Path)
+    ex.add_argument("--template", help="Named chain template, or list")
+    inspect = commands.add_parser("inspect-package", help="Read a BeamWeft document")
+    inspect.add_argument("package")
+    inspect.add_argument("--extract-to", type=Path)
     run = commands.add_parser("run", help="Compute an OpticalProject JSON")
     run.add_argument("model")
     run.add_argument("--output", type=Path)
@@ -849,6 +1046,7 @@ def main():
     sc.add_argument("scan")
     sc.add_argument("--mode", choices=("1d", "2d"), default="1d")
     sc.add_argument("--output", type=Path)
+    sc.add_argument("--axes", help="Scan axes JSON to use with a .beamweft document")
     st = commands.add_parser("study", help="Run any registered deterministic BeamWeft study")
     st.add_argument("method")
     st.add_argument("inputs")
@@ -863,7 +1061,10 @@ def main():
     rn.add_argument("--theme", default="light", choices=("light", "dark"))
     rn.add_argument("--title", default=None)
     rn.add_argument("--output", type=Path)
-    args = parser.parse_args()
+    aliases = {"--inspect-package": ["inspect-package"], "--activate": ["license", "activate"],
+               "--license-status": ["license", "status"]}
+    argv = sys.argv[1:]
+    args = parser.parse_args(aliases.get(argv[0], [argv[0]]) + argv[1:] if argv else argv)
     if args.command == "mcp":
         serve()
         return 0
@@ -877,17 +1078,19 @@ def main():
         elif args.command == "schema":
             value = describe_schema(args.target)
         elif args.command == "materials":
-            value = query_materials(args.material, args.wavelength_nm)
+            value = query_materials(args.material, args.wavelength_nm, args.temperature_c)
         elif args.command == "example":
-            value = calculate(example_model(), args.output)
+            value = run_example(args.output, args.template)
+        elif args.command == "inspect-package":
+            value = beamweft_inspect_package(args.package, args.extract_to)
         elif args.command == "run":
-            value = calculate(_load_json_arg(args.model), args.output)
+            value = calculate(args.model, args.output)
         elif args.command == "scan":
-            value = run_scan(_load_json_arg(args.scan), args.mode, args.output)
+            value = run_scan(args.scan, args.mode, args.output, _load_json_arg(args.axes) if args.axes else None)
         elif args.command == "study":
             value = execute_study(args.method, _load_json_arg(args.inputs), args.output, _parse_kv_files(args.files))
         elif args.command == "chain":
-            value = execute_chain(_load_json_arg(args.graph), args.output)
+            value = execute_chain(args.graph, args.output)
         elif args.command == "render":
             value = render_artifacts(args.source, args.kind, args.theme, args.title, args.output)
         else:

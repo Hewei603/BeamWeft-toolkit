@@ -10,7 +10,7 @@ from mcp.client.stdio import stdio_client
 EXPECTED_TOOLS = {
     "beamweft_capabilities", "beamweft_catalog", "beamweft_schema", "beamweft_materials",
     "beamweft_license_status", "beamweft_run", "beamweft_scan", "beamweft_study",
-    "beamweft_chain", "beamweft_render", "beamweft_example",
+    "beamweft_chain", "beamweft_render", "beamweft_example", "beamweft_inspect_package", "beamweft_license_activate",
 }
 
 

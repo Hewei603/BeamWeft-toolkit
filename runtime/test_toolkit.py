@@ -14,7 +14,7 @@ from xml.etree import ElementTree
 EXPECTED_TOOLS = {
     "beamweft_capabilities", "beamweft_catalog", "beamweft_schema", "beamweft_materials",
     "beamweft_license_status", "beamweft_example", "beamweft_run", "beamweft_scan",
-    "beamweft_study", "beamweft_chain", "beamweft_render",
+    "beamweft_study", "beamweft_chain", "beamweft_render", "beamweft_inspect_package", "beamweft_license_activate",
 }
 
 

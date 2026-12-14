@@ -10,7 +10,7 @@ description: >-
 
 # BeamWeft Optical Simulation Toolkit
 
-You have direct access to BeamWeft's deterministic physics engine — **51 verified solvers**,
+You have direct access to BeamWeft's deterministic physics engine — **registered optical solvers**,
 paraxial ABCD layouts & scans, offline Sellmeier dispersion, and full multi-section
 `SystemChain` execution with `.beamweft` project export.
 
@@ -30,15 +30,17 @@ When the `beamweft` MCP server is connected, call tools directly. In terminal-on
 | MCP Tool | CLI Equivalent | Purpose |
 |---|---|---|
 | `beamweft_capabilities` | `capabilities [--schema]` | Toolkit/engine version, tool list, units (`mm`, `nm`, `W`, `J`, `deg`) |
-| `beamweft_catalog` | `catalog [--category C] [--query Q]` | Browse or search all 51 deterministic physics studies by category or keyword |
+| `beamweft_catalog` | `catalog [--category C] [--query Q]` | Browse or search all registered deterministic physics studies by category or keyword |
 | `beamweft_schema` | `schema <target>` | Fetch exact JSON Schema & units on demand for any study name, or `optical_project`, `optical_scan_1d`, `optical_scan_2d`, `system_chain` |
 | `beamweft_materials` | `materials [name] [--wavelength NM]` | List built-in dispersion materials or compute `n`, `k`, `in_range`, and provenance |
 | `beamweft_run` | `run <model.json\|-> [--output DIR]` | Solve `OpticalProject` (single-pass, standing-wave, ring, incident paths, observation planes, port network); auto-exports `layout.svg` (legible piecewise-compressed schematic, collision-free labels, dimension lines, µm waist callouts), `profile.svg` (auto-zoomed w(z) with z/w callouts + diameter axis), `overview.png` (report-ready PNG: schematic + enlarged w(z); needs optional matplotlib), and `project.beamweft` |
 | `beamweft_scan` | `scan <scan.json\|-> [--mode 1d\|2d]` | 1D or 2D parameter sweep over any element parameter; auto-exports `scan.svg` (stability windows / spot curves / 2D stability map) |
-| `beamweft_study` | `study <method> <inputs.json\|-> [--file K=P]` | Execute any of the 51 registered studies (thermo-resonator, Q-switch, Frantz–Nodvik, SHG/SFG/Raman, phase match, TMM coating, Fresnel wave propagation, ray bundles, caustic/power/image-moment fitting, surface fluence load); auto-exports `chart.svg`, `intensity.svg`/`intensity.png` (2D fields), and `project.beamweft` |
+| `beamweft_study` | `study <method> <inputs.json\|-> [--file K=P]` | Execute any of the registered studies (thermo-resonator, Q-switch, Frantz–Nodvik, SHG/SFG/Raman, phase match, TMM coating, Fresnel wave propagation, ray bundles, caustic/power/image-moment fitting, surface fluence load); auto-exports `chart.svg`, `intensity.svg`/`intensity.png` (2D fields), and `project.beamweft` |
 | `beamweft_chain` | `chain <graph.json\|-> [--output DIR]` | Execute a full multi-section `SystemChain` (`LayoutNode` + `StudyNode` + `ChainEdge` + `PhysicalLink` + 2D spatial snapshots & receiver intensity); auto-exports `chain_layout.svg`, `chain_profile.svg`, `receiver-*.svg`/`.png`, and workbench-editable `project.beamweft` |
 | `beamweft_render` | `render <run_dir\|json> [--kind K] [--theme light\|dark]` | Re-render (`--kind overview` gives the one-page PNG for reports/WeChat) publication optical schematics, beam profiles, 1D/2D scan maps, study curves, or 2D intensity heatmaps from any saved run directory in `light` (paper) or `dark` (workbench/slides) theme with custom title |
 | `beamweft_example` | `example [--output DIR]` | Quick synthetic Gaussian lens self-test |
+| `beamweft_inspect_package` | `--inspect-package FILE.beamweft [--extract-to DIR]` | Read revisions, chains, studies and attachments from a desktop or toolkit project |
+| `beamweft_license_activate` | `--activate FILE.beamlicense` | Apply a signed local entitlement |
 | `beamweft_license_status` | `license status` | Check local toolkit entitlement and device code |
 
 ## Essential Physics & Modeling Caveats
@@ -57,22 +59,19 @@ Keep these verified domain truths in mind when interpreting or combining solver 
 3. **Key optical modeling conventions**:
    - Lengths are in **mm**, vacuum wavelengths in **nm**, mirror/lens radii in **mm**
      (concave mirror `R > 0`, convex `R < 0`, flat `null`).
-   - Oblique incidence `aoi_deg` applies T/S astigmatism on **mirrors only** (`-2/(R cos θ)`
-     and `-2 cos θ / R`, matching reZonator 2). For tilted/Brewster plates or tilted lenses,
-     use custom `matrix` ABCD (`matrix_t` / `matrix_s`).
-   - Curved mirrors and thin lenses are air-equivalent zero-thickness surfaces (`-2/R`, `-1/f`).
-     Output coupler substrate negative lensing (`f_sub ≈ -R_oc / (n - 1)`) is **not**
-     automatically added — include an explicit `thick_lens` or negative thin lens downstream
-     when cavity-exit divergence matters.
+   - Oblique mirror power, tilted thin and thick lenses, and refracting plates use separate
+     tangential and sagittal matrices. The length of a tilted plate is measured along the
+     internal chief ray. Set `brewster: true` to derive the angle from its refractive index.
+   - The `substrate_n` field on a curved output mirror enables transmitted substrate power
+     in the emitted field. The intracavity reflected wave uses the mirror curvature.
    - `standing_wave` `output` node in `analyze_system` is evaluated **after** M2 reflection
      (curvature `-R2`, spot radius `w` unchanged); hot-cavity spatial emission correctly uses
      the pre-reflection forward wavefront (`+R2`).
 4. **Thermo-cavity & nonlinear boundaries**:
-   - Coupled hot-cavity solvers (`coupled_laser_scan`, `scan_saved_thermal_cavity`) model a
-     normal-incidence, two-mirror, single axisymmetric side-cooled rod (finite-curvature M2).
-   - Full-chain 2D spatial nonlinear snapshots (`beamweft_chain`) evaluate the pulse-peak
-     quasi-CW time slice without spatial walk-off, GVD, or crystal self-heating; single-stage
-     `nonlinear_field` supports explicit walk-off when called directly.
+   - Saved-layout thermal solvers use the actual return paths to the two sides of the heated
+     rod. Inspect both axis radii, the fixed-point residual, and the transverse-mode convergence.
+   - Chain spatial conversion operates on the pulse-peak slice, including material walk-off.
+     Use `ultrafast_pulse_propagation` for temporal walk-off, dispersion and pulse depletion.
    - Stimulated Raman solvers (`single_pass_raman` / cascade) require a positive coherent
      Stokes seed; zero seed produces zero Stokes (no spontaneous noise buildup modeled).
    - Check every `LayoutNode`'s own `model_status` in `beamweft_chain` output, not just the
