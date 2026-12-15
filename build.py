@@ -81,16 +81,17 @@ def build_archive(output: Path, engine_source=None, public_key=None, *, compile_
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     checkout = engine_checkout(HERE, engine_source)
-    key = Path(public_key) if public_key else _default_public_key()
-    if not key.is_file():
-        raise ValueError("A commercial toolkit build needs a public verification key. Provide --public-key PATH.")
+    key = Path(public_key) if public_key else None
+    if key is not None and not key.is_file():
+        raise ValueError(f"Public verification key not found: {key}")
     members = {"__main__.py": HERE / "install.py"}
     members.update({"payload/" + name: path for name, path in package_files(checkout).items()})
     with tempfile.TemporaryDirectory(dir=output.parent) as temp, tempfile.TemporaryDirectory(prefix="bwn-") as native:
-        edition = Path(temp) / "license_edition.py"
-        subprocess.run([sys.executable, str(checkout / "backend/scripts/license_issuer.py"), "stage",
-                        "--public-key", str(key.resolve()), "--output", str(edition)], check=True)
-        members["payload/engine/app/license_edition.py"] = edition
+        if key is not None:
+            edition = Path(temp) / "license_edition.py"
+            subprocess.run([sys.executable, str(checkout / "backend/scripts/license_issuer.py"), "stage",
+                            "--public-key", str(key.resolve()), "--output", str(edition)], check=True)
+            members["payload/engine/app/license_edition.py"] = edition
         if compile_core:
             engine = Path(native) / "engine"
             for name, path in members.items():
@@ -116,7 +117,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--engine-source", type=Path, help="BeamWeft source checkout for the shared optical engine")
-    parser.add_argument("--public-key", type=Path, help="Publisher's Ed25519 public verification key (PEM)")
+    parser.add_argument("--public-key", type=Path, default=None, help="Optional Ed25519 public key for commercial builds; omit for open-source unlocked build")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--compile-core", dest="compile_core", action="store_true", default=True)
     mode.add_argument("--pure-python", dest="compile_core", action="store_false", help="Local debug builds only")

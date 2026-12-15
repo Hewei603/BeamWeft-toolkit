@@ -117,7 +117,7 @@ def provision(root, files):
         if result.returncode:
             raise ValueError("Dependency installation failed. Check Python/package index connectivity and rerun.")
         ready.touch()
-    print("Checking the installed MCP server and its local toolkit entitlement...", flush=True)
+    print("Checking the installed MCP server and running a reference physics self-test...", flush=True)
     proof = command([python, source / "verify.py", source / ENTRY, root / "verification"])
     if proof.returncode:
         ready.unlink(missing_ok=True)
@@ -307,11 +307,14 @@ def main():
             raise SystemExit(subprocess.call([sys.executable, str(root / "launch.py"), *operation]))
         files = payload()
         with install_lock(root):
-            provision(root, files)
+            record = provision(root, files)
             print(f"Self-test results: {root / 'verification' / 'latest.json'}", flush=True)
             connect(root, files, args.agent)
-            print(f'License status: py -3 "{root / "launch.py"}" --license-status')
-            print(f'Activate a license: py -3 "{root / "launch.py"}" --activate FILE.beamlicense')
+            if record.get("status") == "connected" and not record.get("license", {}).get("active"):
+                print(f'License status: py -3 "{root / "launch.py"}" --license-status')
+                print(f'Activate a license: py -3 "{root / "launch.py"}" --activate FILE.beamlicense')
+            else:
+                print("BeamWeft Agent Toolkit (Open-Source, Apache-2.0) is ready — all deterministic solvers unlocked.")
     except (ValueError, OSError, KeyError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
         parser.exit(1, f"BeamWeft setup: {exc}\n")
 

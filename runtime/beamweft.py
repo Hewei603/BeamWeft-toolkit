@@ -62,8 +62,7 @@ from app.workbench.studies import BUILTINS, run_study
 from app.workbench.study_categories import study_category as _study_category
 
 
-if not source_checkout and not license_edition.COMMERCIAL_BUILD:
-    raise SystemExit("Commercial verification settings are missing. Reinstall the official BeamWeft Agent Toolkit.")
+# Open-source builds run with COMMERCIAL_BUILD = False and all deterministic solvers unlocked.
 
 
 def study_registry():
@@ -88,6 +87,17 @@ def _require_toolkit_license():
 
 def entitlement():
     status = license_status("toolkit")
+    if not license_edition.COMMERCIAL_BUILD:
+        return {
+            "edition": "open_source",
+            "product": "toolkit",
+            "active": True,
+            "reason": "open_source",
+            "message": "BeamWeft Open-Source Edition (Apache-2.0): all deterministic solvers unlocked without activation.",
+            "device": None,
+            "valid_until": None,
+            "recovery": None,
+        }
     # MCP callers need a device request and validity date, not the merchant's order records.
     visible = {key: status.get(key) for key in ("edition", "product", "active", "reason", "message", "device", "valid_until")}
     return {**visible, "recovery": activation_help() if not status["active"] else None}

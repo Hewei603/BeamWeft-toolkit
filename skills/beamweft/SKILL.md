@@ -40,8 +40,8 @@ When the `beamweft` MCP server is connected, call tools directly. In terminal-on
 | `beamweft_render` | `render <run_dir\|json> [--kind K] [--theme light\|dark]` | Re-render (`--kind overview` gives the one-page PNG for reports/WeChat) publication optical schematics, beam profiles, 1D/2D scan maps, study curves, or 2D intensity heatmaps from any saved run directory in `light` (paper) or `dark` (workbench/slides) theme with custom title |
 | `beamweft_example` | `example [--output DIR]` | Quick synthetic Gaussian lens self-test |
 | `beamweft_inspect_package` | `--inspect-package FILE.beamweft [--extract-to DIR]` | Read revisions, chains, studies and attachments from a desktop or toolkit project |
-| `beamweft_license_activate` | `--activate FILE.beamlicense` | Apply a signed local entitlement |
-| `beamweft_license_status` | `license status` | Check local toolkit entitlement and device code |
+| `beamweft_license_activate` | `--activate FILE.beamlicense` | Optional legacy entitlement helper (not required in the open-source edition) |
+| `beamweft_license_status` | `license status` | Check toolkit edition status (open-source Apache-2.0 builds are unlocked by default) |
 
 ## Essential Physics & Modeling Caveats
 
