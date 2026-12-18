@@ -10,14 +10,39 @@ description: >-
 
 # BeamWeft Optical Simulation Toolkit
 
-You have direct access to BeamWeft's deterministic physics engine — **registered optical solvers**,
+You have direct access to BeamWeft's deterministic physics engine — **64+ registered optical solvers**,
 paraxial ABCD layouts & scans, offline Sellmeier dispersion, and full multi-section
 `SystemChain` execution with `.beamweft` project export.
 
-There is **no prescribed workflow**. Inspect whatever files, specs, images, spreadsheets, or
-notes the user gives you, decide autonomously which tools (if any) to call, iterate freely,
-combine with your own analysis scripts or literature checks, and return whatever deliverable
-best answers the user's goal.
+There is **no rigid script** — inspect whatever files, specs, images, or CSVs the user gives
+you and choose the right deterministic BeamWeft solver directly. **Always prefer BeamWeft's
+built-in solvers** (including direct CSV reading, matrix sweeps, and overlay rendering) over
+hand-written Python glue scripts so unit conversions, CSV headers, and physics invariants stay
+audited.
+
+## Quick Routing Table (Task → Preferred Entry)
+
+| Task | Preferred Tool / Method | Key Fields & Unit Traps |
+|---|---|---|
+| Single-pass beam or cold cavity stability/mode | `beamweft_run` (`run`) | `system: {mode, wavelength_nm, elements}` (lengths in **mm**) |
+| 1D / 2D cavity parameter scan | `beamweft_scan` (`scan --mode 1d\|2d`) | `system`, `element_index`, `parameter`, `start/stop/count` |
+| End-pumped thermal cavity (CW / Q-switch), **intracavity probes & hard-aperture mode selection** | `beamweft_study("coupled_laser_scan")` | **Always set `operation` (`"cw"`\|`"active_q"`\|`"passive_q"`)**; use **`medium_preset`** (e.g. `"Nd:YVO4 (a-cut, 1 at%, π)"`, `"Nd:YAG"`, `"Nd:YLF"`, `"Yb:YAG"`, `"Ti:Sapphire"`) — written back to `result["medium_preset"]` & `resolved_material`; pass **`probe_positions_mm: [155]`** for exact hot-cavity `w_t/w_s`, 1-way/2-way `P_circ`, `I_peak`, **`d90_encircled_um`** (90% encircled energy) AND **`d_90pct_peak_um`** (width at 90% peak irradiance, SP2 convention); pass **`intracavity_apertures: [{z_mm, diameter_mm, name}]`** for Fox–Li TEM₀₀ vs TEM₀₁* diffraction loss discrimination; fractions `0–1`, radii in **mm** |
+| Thermal cavity on custom multi-element layout | `beamweft_study("scan_saved_thermal_cavity")` | `layout`, `gain_uid`, `conditions` (supports `medium_preset`, `probe_positions_mm`, and `intracavity_apertures`) |
+| **Fiber-coupled pump lens imaging** (`core_diameter_um`, `NA`, `f1/f2` → crystal spot) | `beamweft_study("fiber_pump_imaging")` | `pump_wavelength_nm`, `core_diameter_um`, `fiber_na`, `source_z_mm`, `collimator_z_mm`, `collimator_f_mm`, `focus_lens_z_mm`, `focus_f_mm`, `crystal_front_mm`, `crystal_length_mm`, `pump_index` |
+| Non-thermal CW / Q-switch rate equations | `cw_saturated_output` / `active_q_switch` / `passive_q_switch` | `medium_preset`, `pump_power_w`, `output_coupler_transmission` (`0–1`), `area_mm2` |
+| Crystal refractive index / gain-medium card | `beamweft_materials` / `lookup_laser_medium` / `lookup_nonlinear_crystal` | `wavelength_nm`, `material` |
+| Phase matching & SHG / SFG / DFG / Raman | `compute_phase_match` / `single_pass_{shg,sfg,dfg_opa,raman}` | `crystal`, `lambda1_nm`, `pm_type` (`"I"`\|`"II"`) |
+| **1D / 2D parameter sweep over ANY study (e.g. 5×5 T_oc × loss matrix)** | **`beamweft_matrix` (`matrix <spec.json>`)** | `{method, base_inputs, axes: [{field, values}, ...], metrics: [...], x_label?, y_labels?}` → returns JSON matrix, Markdown tables, friendly axis labels, and multi-panel + per-metric SVG/PNG charts in **1 call** (`schema study_matrix`) |
+| **Multi-stage laser chain (UV cascade, MOPA, CPA)** | **`beamweft_chain` (`chain`) using `stages` format** | Pass `{title, wavelength_nm, stages: [...]}` — call **`schema system_chain_simple` once** (its `minimal_example` is a runnable UV cascade, oscillator channel is `"fundamental"`), edit to match specs, then run **`chain <file.json>`** directly |
+| **Cold or hot-cavity mirror tilt / decenter misalignment** | **`beamweft_study("analyze_cavity_misalignment")`** | For hot-cavity misalignment, **omit `system` and pass `thermal_cavity: {...}` directly** (auto-solves hot thermal lens; mirror uids are `"hr"` & `"oc"`, see `schema analyze_cavity_misalignment` → `thermal_cavity_example`); `errors: [{uid, tilt_t_mrad \| tilt_t_urad}]`; `probe_positions_mm: [0, 150]` |
+| Thin-film TMM coating R/T | `beamweft_study("compute_coating")` | `config: {mode: "exact_stack", query_wavelengths_nm, stack}` |
+| **Power threshold/slope or M² caustic (from CSV or arrays)** | **`fit_power_curve`** / `fit_beam_caustic` / `measure_image_moments` | Always call BeamWeft (`study fit_power_curve inputs.json`) with **`{"data_file": "<path.csv>", "pump_basis": "incident"}`** — auto-skips `index` col & converts `_mW`/`_um`; **never write Python CSV/fitting scripts** |
+| **Simulation vs measured CSV overlay + RMSE / R² / ratio** | **`beamweft_render` (`render <run_dir\|output_dir\|result.json> --kind overlay --measured-csv <csv>`)** | Auto-descends into unique `study-*`/`run-*` subfolder and accepts either folder or direct `result.json` (with shorthand `sim_x="pump_w", sim_y="output_w"`). Also supports `kind="layout"` on `coupled_laser_scan` / `fiber_pump_imaging` runs! |
+
+**Fast discovery & CLI discipline**:
+- When the routing table above already names the tool/method, **call `schema <target>` directly (at most 1–2 schema calls)** — skip redundant `catalog` searches and skip `--full`.
+- **On Windows/PowerShell CLI, always write inputs to a `.json` file (e.g. `inputs.json`) and pass the file path** — do NOT pass inline JSON strings on the command line (PowerShell strips inner quotes).
+- Wait for a running command to finish before re-running it; use `read_file` (never `python -c`) to inspect CSVs or saved JSON outputs. Always double-check all user-specified numbers (e.g. `roundtrip_passive_loss` 1% = `0.01`, not copied defaults) and inspect `defaults_used` / `warnings`.
 
 ## Tools (MCP & CLI Parity)
 
@@ -29,19 +54,18 @@ When the `beamweft` MCP server is connected, call tools directly. In terminal-on
 
 | MCP Tool | CLI Equivalent | Purpose |
 |---|---|---|
-| `beamweft_capabilities` | `capabilities [--schema]` | Toolkit/engine version, tool list, units (`mm`, `nm`, `W`, `J`, `deg`) |
+| `beamweft_capabilities` | `capabilities [--schema]` | Toolkit/engine version, tool list, study count, units (`mm`, `nm`, `W`, `J`, `deg`) |
 | `beamweft_catalog` | `catalog [--category C] [--query Q]` | Browse or search all registered deterministic physics studies by category or keyword |
-| `beamweft_schema` | `schema <target>` | Fetch exact JSON Schema & units on demand for any study name, or `optical_project`, `optical_scan_1d`, `optical_scan_2d`, `system_chain` |
+| `beamweft_schema` | `schema <target> [--full]` | Compact field list, units, defaults & runnable `minimal_example` for any study or `optical_project`, `optical_scan_1d`, `optical_scan_2d`, `system_chain`, `system_chain_simple` |
 | `beamweft_materials` | `materials [name] [--wavelength NM]` | List built-in dispersion materials or compute `n`, `k`, `in_range`, and provenance |
-| `beamweft_run` | `run <model.json\|-> [--output DIR]` | Solve `OpticalProject` (single-pass, standing-wave, ring, incident paths, observation planes, port network); auto-exports `layout.svg` (legible piecewise-compressed schematic, collision-free labels, dimension lines, µm waist callouts), `profile.svg` (auto-zoomed w(z) with z/w callouts + diameter axis), `overview.png` (report-ready PNG: schematic + enlarged w(z); needs optional matplotlib), and `project.beamweft` |
-| `beamweft_scan` | `scan <scan.json\|-> [--mode 1d\|2d]` | 1D or 2D parameter sweep over any element parameter; auto-exports `scan.svg` (stability windows / spot curves / 2D stability map) |
-| `beamweft_study` | `study <method> <inputs.json\|-> [--file K=P]` | Execute any of the registered studies (thermo-resonator, Q-switch, Frantz–Nodvik, SHG/SFG/Raman, phase match, TMM coating, Fresnel wave propagation, ray bundles, caustic/power/image-moment fitting, surface fluence load); auto-exports `chart.svg`, `intensity.svg`/`intensity.png` (2D fields), and `project.beamweft` |
-| `beamweft_chain` | `chain <graph.json\|-> [--output DIR]` | Execute a full multi-section `SystemChain` (`LayoutNode` + `StudyNode` + `ChainEdge` + `PhysicalLink` + 2D spatial snapshots & receiver intensity); auto-exports `chain_layout.svg`, `chain_profile.svg`, `receiver-*.svg`/`.png`, and workbench-editable `project.beamweft` |
-| `beamweft_render` | `render <run_dir\|json> [--kind K] [--theme light\|dark]` | Re-render (`--kind overview` gives the one-page PNG for reports/WeChat) publication optical schematics, beam profiles, 1D/2D scan maps, study curves, or 2D intensity heatmaps from any saved run directory in `light` (paper) or `dark` (workbench/slides) theme with custom title |
-| `beamweft_example` | `example [--output DIR]` | Quick synthetic Gaussian lens self-test |
+| `beamweft_run` | `run <model.json\|-> [--output DIR]` | Solve `OpticalProject` (single-pass, standing-wave, ring, incident paths, observation planes, port network); auto-exports `layout.svg`, `profile.svg`, `overview.png`, and `project.beamweft` |
+| `beamweft_scan` | `scan <scan.json\|-> [--mode 1d\|2d]` | 1D or 2D parameter sweep over any element parameter; auto-exports `scan.svg` |
+| `beamweft_study` | `study <method> [inputs.json\|'{...}'\|-] [--file K=P]` | Execute any registered study; accepts file path or inline JSON string; auto-exports `chart.svg`, `intensity.svg`/`intensity.png`, and `project.beamweft` |
+| `beamweft_matrix` | `matrix <spec.json\|'{...}'\|-> [--output DIR]` | 1D or 2D parameter grid sweep over any registered study; exports `matrix.json`, Markdown tables (`summary.md`), and `matrix_chart.svg`/`.png` |
+| `beamweft_chain` | `chain <graph.json\|-> [--output DIR]` | Execute a multi-section laser chain using simplified `stages` format (`LaserChainSpec`, recommended) or full `SystemChain` DAG; exports `chain_layout.svg`, `chain_profile.svg`, `receiver-*.svg`/`.png`, and `project.beamweft` |
+| `beamweft_render` | `render <run_dir\|json> [--kind K] [--measured-csv CSV] [--theme light\|dark]` | Render publication schematics, profiles, scans, study charts, heatmaps, or `--kind overlay --measured-csv CSV` (multi-curve + measured scatter with RMSE, R², mean_ratio) |
+| `beamweft_example` | `example [--template NAME\|list] [--output DIR]` | Run built-in Gaussian lens reference or named chain templates (`uv_cascade`, `folded_cw`, `passive_q_mopa`, `active_q_raman`, `ppln_dfg`, `grating_cpa`) |
 | `beamweft_inspect_package` | `--inspect-package FILE.beamweft [--extract-to DIR]` | Read revisions, chains, studies and attachments from a desktop or toolkit project |
-| `beamweft_license_activate` | `--activate FILE.beamlicense` | Optional legacy entitlement helper (not required in the open-source edition) |
-| `beamweft_license_status` | `license status` | Check toolkit edition status (open-source Apache-2.0 builds are unlocked by default) |
 
 ## Essential Physics & Modeling Caveats
 

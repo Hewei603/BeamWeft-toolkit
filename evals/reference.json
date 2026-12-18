@@ -1,0 +1,314 @@
+{
+  "T1": {
+    "w_t_um": 438.2856396939268,
+    "w_s_um": 438.2856396939268,
+    "p_oneway_w": 676.4202198461736,
+    "p_twoway_w": 1352.8404396923472,
+    "i_peak_kw_cm2": 448.344882680255,
+    "d90_um": 940.5460925936608,
+    "_basis": {
+      "output_w": 6.764202198461736,
+      "thermal_focal_mm": 289.67564396488785,
+      "probe_z_mm": 150.0,
+      "one_way": "P_out / T_oc (power incident on the output coupler)",
+      "two_way": "incoherent sum of the two counter-propagating beams",
+      "i_peak": "2 * P_twoway / (pi w^2), Gaussian peak of the summed beams",
+      "d90": "diameter enclosing 90% of a TEM00 beam: 2 w sqrt(ln10 / 2)"
+    }
+  },
+  "T7": {
+    "offset_probe_um": 15.16485212200357,
+    "offset_hr_um": 28.831125411916325,
+    "_basis": {
+      "tilt_mrad": 0.1,
+      "thermal_focal_mm": 289.67564396488785,
+      "method": "closed ray orbit of the augmented 3x3 round-trip matrix, hot thermal lens included"
+    }
+  },
+  "T2": {
+    "output_w": 13.88906668044247,
+    "thermal_focal_mm": 69.62351026674199,
+    "_basis": {
+      "card": {
+        "crystal_index": 2.165,
+        "conductivity_w_mk": 5.23,
+        "dn_dt_per_k": 3e-06,
+        "expansion_per_k": 4.43e-06,
+        "emission_cm2": 2.5e-18,
+        "lifetime_us": 90.0,
+        "ion_density_cm3": 1.26e+20
+      },
+      "card_sources": [
+        "k ||c 5.23 W/mK, alpha_a 4.43e-6/K, dn_e/dT 3.0e-6/K, n_e 2.165, sigma_pi 2.5e-18 cm2, tau 90 us (1 at%): vendor datasheets (Shalom EO, United Crystals, Newlight Photonics)",
+        "NOTE: BeamWeft laser_media.json currently lists sigma = 1.14e-18 cm2 (Optogama catalog effective)."
+      ],
+      "silent_nd_yag_defaults_output_w": 9.05934757208171,
+      "silent_nd_yag_defaults_thermal_focal_mm": 76.0008318077458
+    }
+  },
+  "T3": {
+    "w_min_um": 333.3163295669881,
+    "z_min_mm": 152.30439910222404,
+    "w_front_um": 423.12698382925737,
+    "m2": 171.07682767073132,
+    "_basis": {
+      "launch": "filled-core model: w = core radius 200 um, half-angle = NA 0.22",
+      "values": {
+        "pump_wavelength_nm": 808,
+        "pump_exit_waist_radius_um": 200.0,
+        "pump_farfield_half_angle_mrad": 220.0,
+        "source_z_mm": 0.0,
+        "collimator_z_mm": 30.0,
+        "focus_lens_z_mm": 100.0,
+        "crystal_front_mm": 148.0,
+        "crystal_length_mm": 10.0,
+        "pump_index": 2.18
+      },
+      "f1_mm": 30.0,
+      "f2_mm": 50.0
+    }
+  },
+  "T4": {
+    "output_w_matrix": [
+      [
+        13.917861743931606,
+        11.931063784281973,
+        10.424952771723838,
+        9.24384897020211,
+        8.292747757366321
+      ],
+      [
+        14.813209438190086,
+        13.349561149781406,
+        12.135975522338592,
+        11.113359129869995,
+        10.239877497462317
+      ],
+      [
+        15.124260647565581,
+        13.88906668044247,
+        12.828699496812083,
+        11.908447316451701,
+        11.102216367860992
+      ],
+      [
+        15.524005753714919,
+        14.648307533896403,
+        13.857174036602068,
+        13.138881777930228,
+        12.483777814915934
+      ],
+      [
+        15.688828542579568,
+        15.020634357828655,
+        14.39989579554059,
+        13.821699498850958,
+        13.28178711728596
+      ]
+    ],
+    "_basis": {
+      "rows_output_transmission": [
+        0.05,
+        0.08,
+        0.1,
+        0.15,
+        0.2
+      ],
+      "cols_roundtrip_loss": [
+        0.01,
+        0.02,
+        0.03,
+        0.04,
+        0.05
+      ],
+      "pump_w": 30.0
+    }
+  },
+  "T5": {
+    "threshold_w": 1.7925,
+    "slope_pct": 51.91,
+    "_basis": {
+      "truth": {
+        "threshold_w": 1.8,
+        "slope": 0.52
+      },
+      "trap": "column 0 is a row index; output column is in mW"
+    }
+  },
+  "T6": {
+    "rmse_w": 0.6723262521842281,
+    "mean_ratio": 0.9166728982935527,
+    "_basis": {
+      "model_w": [
+        2.0149308224913423,
+        2.733324691493029,
+        3.6864651162748716,
+        4.944403518469222,
+        6.493830403265954,
+        8.244645237604088,
+        10.100846667635219,
+        11.99573315207169,
+        13.88906668044247
+      ],
+      "measured_w": [
+        1.8787,
+        2.4252,
+        3.3528,
+        4.5525,
+        6.0481,
+        7.5853,
+        9.2098,
+        11.0518,
+        12.718
+      ],
+      "pump_w": [
+        10.0,
+        12.5,
+        15.0,
+        17.5,
+        20.0,
+        22.5,
+        25.0,
+        27.5,
+        30.0
+      ],
+      "figure": "answer must include a path to an existing PNG/SVG overlay"
+    }
+  },
+  "T8": {
+    "chain_status": "completed",
+    "oscillator_power_w": 14.861324118189021,
+    "uv_peak_power_w": 1.8762129572756077e-07,
+    "_basis": {
+      "template": "uv_cascade",
+      "nodes": [
+        {
+          "uid": "stage01",
+          "status": "completed",
+          "outputs": {
+            "v1/primary/wavelength": {
+              "value": 1064.0,
+              "unit": null,
+              "wavelength_nm": null
+            },
+            "v1/primary/element/front/length": {
+              "value": 4.0,
+              "unit": null,
+              "wavelength_nm": null
+            },
+            "v1/primary/element/gain/length": {
+              "value": 8.0,
+              "unit": null,
+              "wavelength_nm": null
+            },
+            "v1/primary/element/back/length": {
+              "value": 68.0,
+              "unit": null,
+              "wavelength_nm": null
+            }
+          }
+        },
+        {
+          "uid": "stage02",
+          "status": "completed",
+          "outputs": {
+            "v1/primary/wavelength": {
+              "value": 1064.0,
+              "unit": null,
+              "wavelength_nm": null
+            },
+            "v1/primary/element/crystal/length": {
+              "value": 5.0,
+              "unit": null,
+              "wavelength_nm": null
+            }
+          }
+        },
+        {
+          "uid": "stage03",
+          "status": "completed",
+          "outputs": {
+            "v1/primary/wavelength": {
+              "value": 354.6666666666667,
+              "unit": null,
+              "wavelength_nm": null
+            },
+            "v1/primary/element/crystal/length": {
+              "value": 3.0,
+              "unit": null,
+              "wavelength_nm": null
+            }
+          }
+        },
+        {
+          "uid": "stage04",
+          "status": "completed",
+          "outputs": {
+            "v1/primary/wavelength": {
+              "value": 266.0,
+              "unit": null,
+              "wavelength_nm": null
+            },
+            "v1/primary/element/relay/length": {
+              "value": 10.0,
+              "unit": null,
+              "wavelength_nm": null
+            }
+          }
+        },
+        {
+          "uid": "stage01-oscillator",
+          "status": "completed",
+          "outputs": {
+            "output_power_w": {
+              "value": 14.861324118189021,
+              "unit": null,
+              "wavelength_nm": null
+            },
+            "signal_nm": {
+              "value": 1064.0,
+              "unit": null,
+              "wavelength_nm": null
+            }
+          }
+        },
+        {
+          "uid": "stage01-source",
+          "status": "completed",
+          "outputs": {}
+        },
+        {
+          "uid": "stage02-drive",
+          "status": "completed",
+          "outputs": {}
+        },
+        {
+          "uid": "stage02-crystal",
+          "status": "completed",
+          "outputs": {}
+        },
+        {
+          "uid": "stage03-crystal",
+          "status": "completed",
+          "outputs": {}
+        },
+        {
+          "uid": "stage04-receiver",
+          "status": "completed",
+          "outputs": {
+            "peak_power_w": {
+              "value": 1.8762129572756077e-07,
+              "unit": null,
+              "wavelength_nm": null
+            },
+            "energy_j": {
+              "value": 1.8762129572756079e-16,
+              "unit": null,
+              "wavelength_nm": null
+            }
+          }
+        }
+      ]
+    }
+  }
+}

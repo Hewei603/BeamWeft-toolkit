@@ -1399,39 +1399,66 @@ def extract_raster_2d(data: dict, study=None) -> dict | None:
     return None
 
 
-def render_intensity_2d(data: dict, *, study=None, title: str | None = None, theme: str = "dark") -> tuple[str, bytes] | None:
-    """Render a 2D transverse intensity map as BOTH a vector-annotated SVG and a standalone PNG."""
-    spec = extract_raster_2d(data, study)
-    if spec is None:
+def _hex_to_rgb(color: str) -> tuple[int, int, int]:
+    c = str(color or "#0f172a").strip().lstrip("#")
+    if len(c) == 3:
+        c = "".join(ch * 2 for ch in c)
+    if len(c) != 6:
+        return (15, 23, 42)
+    return (int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16))
+
+
+def _render_intensity_png_matplotlib(
+    raw: np.ndarray,
+    spec: dict,
+    *,
+    z_min: float,
+    z_max: float,
+    heading: str,
+    meta_parts: list[str],
+    tk: dict,
+) -> bytes | None:
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from matplotlib.patches import Ellipse
+        plt.rcParams["font.sans-serif"] = [
+            "Microsoft YaHei", "SimHei", "Noto Sans CJK SC",
+            "PingFang SC", "Arial Unicode MS", "DejaVu Sans",
+        ]
+        plt.rcParams["axes.unicode_minus"] = False
+    except Exception:
         return None
-    grid = np.nan_to_num(spec["z"], nan=0.0, posinf=0.0, neginf=0.0)
-    z_min, z_max = float(grid.min()), float(grid.max())
-    denom = z_max - z_min if z_max > z_min else 1.0
-    norm = (grid - z_min) / denom
-    # Orient y_up unless y_down is explicitly requested
-    display = norm if spec["y_down"] else norm[::-1, :]
-    rgb = _inferno_rgb(display)
 
-    # Upscale cleanly for crisp standalone PNG + embedded heatmap
-    raw_im = Image.fromarray(rgb, mode="RGB").resize((420, 420), resample=Image.Resampling.NEAREST if grid.shape[0] <= 32 else Image.Resampling.BILINEAR)
-    raw_buf = io.BytesIO()
-    raw_im.save(raw_buf, format="PNG")
-    heatmap_b64 = base64.b64encode(raw_buf.getvalue()).decode("ascii")
+    masked = np.ma.masked_invalid(raw)
+    base_cmap = plt.get_cmap("inferno")
+    cmap = base_cmap.with_extremes(bad=tk["bg"]) if hasattr(base_cmap, "with_extremes") else base_cmap.copy()
+    if not hasattr(base_cmap, "with_extremes"):
+        cmap.set_bad(color=tk["bg"])
 
-    # Build standalone PNG with colorbar + 2-sigma beam ellipse overlay using Pillow
-    tk = theme_tokens(theme)
-    png_w, png_h = 540, 480
-    canvas = Image.new("RGB", (png_w, png_h), tk["bg"])
-    canvas.paste(raw_im, (40, 32))
-    # Draw colorbar on right
-    bar_h = 420
-    bar_arr = np.linspace(1.0, 0.0, bar_h)[:, None]
-    bar_rgb = _inferno_rgb(np.repeat(bar_arr, 20, axis=1))
-    canvas.paste(Image.fromarray(bar_rgb, mode="RGB"), (480, 32))
-    draw = ImageDraw.Draw(canvas)
-    draw.rectangle([39, 31, 460, 452], outline=tk["axis"], width=1)
-    draw.rectangle([479, 31, 500, 452], outline=tk["axis"], width=1)
-    # Optional 2-sigma ellipse overlay on standalone PNG
+    fig, ax = plt.subplots(figsize=(6.8, 5.7), dpi=160)
+    fig.patch.set_facecolor(tk["bg"])
+    ax.set_facecolor(tk["bg"])
+
+    y_down = bool(spec.get("y_down"))
+    extent = (
+        [spec["x_min"], spec["x_max"], spec["y_max"], spec["y_min"]]
+        if y_down else
+        [spec["x_min"], spec["x_max"], spec["y_min"], spec["y_max"]]
+    )
+    interp = "nearest" if raw.shape[0] <= 32 else "bilinear"
+    im = ax.imshow(
+        masked,
+        cmap=cmap,
+        vmin=z_min,
+        vmax=z_max if z_max > z_min else z_min + 1.0,
+        origin="upper" if y_down else "lower",
+        extent=extent,
+        aspect="equal",
+        interpolation=interp,
+    )
+
     radii = spec.get("radii_mm") or {}
     centers = spec.get("centers_mm") or {}
     if isinstance(radii, dict) and radii.get("tangential") and radii.get("sagittal"):
@@ -1439,20 +1466,64 @@ def render_intensity_2d(data: dict, *, study=None, title: str | None = None, the
         cy_mm = float(centers.get("sagittal") or 0.0)
         rx_mm = float(radii["tangential"])
         ry_mm = float(radii["sagittal"])
-        dx_span = spec["x_max"] - spec["x_min"] or 1.0
-        dy_span = spec["y_max"] - spec["y_min"] or 1.0
-        px = 40 + 420 * (cx_mm - spec["x_min"]) / dx_span
-        py = 32 + 420 * ((cy_mm - spec["y_min"]) / dy_span if spec["y_down"] else (1.0 - (cy_mm - spec["y_min"]) / dy_span))
-        prx = 420 * rx_mm / abs(dx_span)
-        pry = 420 * ry_mm / abs(dy_span)
-        draw.ellipse([px - prx, py - pry, px + prx, py + pry], outline="#38bdf8", width=2)
-    png_out = io.BytesIO()
-    canvas.save(png_out, format="PNG")
-    png_bytes = png_out.getvalue()
+        ax.add_patch(Ellipse(
+            (cx_mm, cy_mm), width=2.0 * rx_mm, height=2.0 * ry_mm,
+            facecolor="none", edgecolor="#38bdf8", linewidth=1.6, linestyle="--",
+        ))
+        ax.plot([cx_mm], [cy_mm], marker="+", markersize=9, color="#38bdf8", markeredgewidth=1.4)
 
-    # Build publication SVG wrapping the crisp heatmap + vector axes, ticks, colorbar & annotations
-    W, H = 680, 560
-    left, top, box = 92, 76, 420
+    ax.set_xlabel(spec["x_label"], color=tk["text"], fontsize=10.5)
+    ax.set_ylabel(spec["y_label"], color=tk["text"], fontsize=10.5)
+    ax.tick_params(colors=tk["muted"], labelsize=9.2)
+    for sp in ax.spines.values():
+        sp.set_color(tk["axis"])
+
+    cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+    cbar.set_label(spec["z_label"], color=tk["text"], fontsize=10.0)
+    cbar.ax.yaxis.set_tick_params(color=tk["muted"], labelsize=9.0)
+    plt.setp(cbar.ax.get_yticklabels(), color=tk["muted"])
+    cbar.outline.set_edgecolor(tk["axis"])
+
+    fig.suptitle(heading[:64], color=tk["text"], fontsize=13.0, fontweight="bold", y=0.975)
+    if meta_parts:
+        ax.set_title(" · ".join(meta_parts), color=tk["muted"], fontsize=9.6, pad=10)
+
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.935))
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", facecolor=tk["bg"], dpi=160)
+    plt.close(fig)
+    return buf.getvalue()
+
+
+def render_intensity_2d(data: dict, *, study=None, title: str | None = None, theme: str = "dark") -> tuple[str, bytes] | None:
+    """Render a 2D transverse intensity/temperature map as BOTH a vector-annotated SVG and a publication PNG."""
+    spec = extract_raster_2d(data, study)
+    if spec is None:
+        return None
+    raw = np.asarray(spec["z"], dtype=np.float64)
+    valid = np.isfinite(raw)
+    if not np.any(valid):
+        return None
+    z_min = float(raw[valid].min())
+    z_max = float(raw[valid].max())
+    denom = z_max - z_min if z_max > z_min else 1.0
+    norm = np.where(valid, (raw - z_min) / denom, 0.0)
+    # Orient y_up unless y_down is explicitly requested
+    display = norm if spec["y_down"] else norm[::-1, :]
+    valid_disp = valid if spec["y_down"] else valid[::-1, :]
+    tk = theme_tokens(theme)
+    rgb = _inferno_rgb(display)
+    rgb[~valid_disp] = _hex_to_rgb(tk["bg"])
+
+    # Upscale cleanly for crisp embedded heatmap (and Pillow fallback)
+    resample_mode = Image.Resampling.NEAREST if raw.shape[0] <= 32 else Image.Resampling.BILINEAR
+    raw_im = Image.fromarray(rgb, mode="RGB").resize((420, 420), resample=resample_mode)
+    raw_buf = io.BytesIO()
+    raw_im.save(raw_buf, format="PNG")
+    heatmap_b64 = base64.b64encode(raw_buf.getvalue()).decode("ascii")
+
+    radii = spec.get("radii_mm") or {}
+    centers = spec.get("centers_mm") or {}
     heading = title or "2D Transverse Beam Intensity"
     meta_parts = []
     if spec.get("wavelength_nm"):
@@ -1461,7 +1532,46 @@ def render_intensity_2d(data: dict, *, study=None, title: str | None = None, the
         meta_parts.append(f"P = {float(spec['power_w']):.4g} W")
     if isinstance(radii, dict) and radii.get("tangential"):
         meta_parts.append(f"w_T = {float(radii['tangential']):.4g} mm, w_S = {float(radii.get('sagittal') or radii['tangential']):.4g} mm")
-    meta_parts.append(f"Peak = {z_max:.4g}")
+    if z_min > 0 and z_max > z_min:
+        meta_parts.append(f"Range = {z_min:.4g} – {z_max:.4g}")
+    else:
+        meta_parts.append(f"Peak = {z_max:.4g}")
+
+    # Publication standalone PNG via matplotlib (proper title, axes, ticks, colorbar & NaN masking)
+    png_bytes = _render_intensity_png_matplotlib(
+        raw, spec, z_min=z_min, z_max=z_max, heading=heading, meta_parts=meta_parts, tk=tk,
+    )
+    if png_bytes is None:
+        # Fallback to Pillow only when matplotlib is unavailable
+        png_w, png_h = 540, 480
+        canvas = Image.new("RGB", (png_w, png_h), tk["bg"])
+        canvas.paste(raw_im, (40, 32))
+        bar_h = 420
+        bar_arr = np.linspace(1.0, 0.0, bar_h)[:, None]
+        bar_rgb = _inferno_rgb(np.repeat(bar_arr, 20, axis=1))
+        canvas.paste(Image.fromarray(bar_rgb, mode="RGB"), (480, 32))
+        draw = ImageDraw.Draw(canvas)
+        draw.rectangle([39, 31, 460, 452], outline=tk["axis"], width=1)
+        draw.rectangle([479, 31, 500, 452], outline=tk["axis"], width=1)
+        if isinstance(radii, dict) and radii.get("tangential") and radii.get("sagittal"):
+            cx_mm = float(centers.get("tangential") or 0.0)
+            cy_mm = float(centers.get("sagittal") or 0.0)
+            rx_mm = float(radii["tangential"])
+            ry_mm = float(radii["sagittal"])
+            dx_span = spec["x_max"] - spec["x_min"] or 1.0
+            dy_span = spec["y_max"] - spec["y_min"] or 1.0
+            px = 40 + 420 * (cx_mm - spec["x_min"]) / dx_span
+            py = 32 + 420 * ((cy_mm - spec["y_min"]) / dy_span if spec["y_down"] else (1.0 - (cy_mm - spec["y_min"]) / dy_span))
+            prx = 420 * rx_mm / abs(dx_span)
+            pry = 420 * ry_mm / abs(dy_span)
+            draw.ellipse([px - prx, py - pry, px + prx, py + pry], outline="#38bdf8", width=2)
+        png_out = io.BytesIO()
+        canvas.save(png_out, format="PNG")
+        png_bytes = png_out.getvalue()
+
+    # Build publication SVG wrapping the crisp heatmap + vector axes, ticks, colorbar & annotations
+    W, H = 680, 560
+    left, top, box = 92, 76, 420
 
     # Colorbar gradient stops
     stops_svg = "\n".join(

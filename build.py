@@ -21,7 +21,7 @@ RUNTIME_MODULES = {
         "config database local_secrets license_edition native_document open_case run_ownership solver_receipt storage_paths study_api study_compat version"
     ),
     "app/auth": "__init__ security",
-    "app/design": "__init__ brief",
+    "app/design": "__init__ assessment brief",
     "app/inventory": "__init__ crystals",
     "app/models": (
         "__init__ agent attachment audit case_module component_model experiment_case generated_content "
@@ -36,7 +36,7 @@ RUNTIME_MODULES = {
         "grid_export grid_original image_study intensity_map laser_dynamics_studies laser_target_search layout_prefix "
         "map_comparison measurement_sources measurement_view medium_beam mode_overlap mounted_snapshots network "
         "nonlinear_power observation optics parameter_summary path_power profile_sampling project_outputs projects "
-        "pulse_amplifier pulse_surface_load ray_source ray_study ray_tables resonator_devices resonant_conversion passive_q ultrafast sampled_field "
+        "pulse_amplifier pulse_surface_load pump_imaging_study ray_source ray_study ray_tables resonator_devices resonant_conversion passive_q ultrafast sampled_field "
         "saved_thermal_cavity shared_media spatial_ports stage_spatial stage_waveforms standard_devices station_outputs stock_references "
         "stock_spacing studies study_categories study_layouts study_replay study_inputs table_inputs thermo_laser_study transverse_registration wave_state wave_study"
     ),
@@ -56,7 +56,7 @@ def package_files(engine_source=None):
         "skills/beamweft/references/physics-boundaries.md": HERE / "skills" / "beamweft" / "references" / "physics-boundaries.md",
         "LICENSE": checkout / "LICENSE",
     }
-    for filename in ("beamweft.py", "profile_plot.py", "visualizer.py", "requirements.txt"):
+    for filename in ("batch_tools.py", "beamweft.py", "profile_plot.py", "schema_helpers.py", "visualizer.py", "requirements.txt"):
         files["runtime/" + filename] = HERE / "runtime" / filename
     for folder, modules in RUNTIME_MODULES.items():
         module_names = modules.split() if modules is not None else sorted(p.stem for p in (backend / folder).glob("*.py"))

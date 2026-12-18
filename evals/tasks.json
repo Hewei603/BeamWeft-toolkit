@@ -1,0 +1,88 @@
+{
+  "T1": {
+    "title": "SP2 腔内探针",
+    "budget_calls": 3,
+    "fixtures": [],
+    "prompt": "我有一台端泵 Nd:YVO4 连续激光器，要在腔内放一个 SP2 气室。腔参数：平面后镜（HR）；离后镜 5 mm 处放 10 mm 长晶体（折射率 2.165，圆棒半径 1.5 mm）；腔长 300 mm；输出镜曲率半径 500 mm（凹面朝腔内），透过率 1%；其他往返损耗 1%。泵浦 808 nm、20 W，吸收 95%，量子产额 0.95，晶体内泵浦 1/e² 半径 0.3 mm。材料参数：热导率 5.23 W/m/K，dn/dT = 3.0e-6 /K，热膨胀系数 4.43e-6 /K，受激发射截面 2.5e-18 cm²，上能级寿命 90 µs，掺杂离子密度 1.26e20 cm⁻³。考虑热透镜后，气室中心在距后镜 150 mm 处。请给出该处：切向和弧矢光斑半径、单向腔内功率、双向功率（两束反向光之和）、双向峰值光强、90% 能量包含直径 d90。",
+    "answer_keys": {
+      "w_t_um": {"unit": "µm", "rel_tol": 0.02},
+      "w_s_um": {"unit": "µm", "rel_tol": 0.02},
+      "p_oneway_w": {"unit": "W", "rel_tol": 0.03},
+      "p_twoway_w": {"unit": "W", "rel_tol": 0.03},
+      "i_peak_kw_cm2": {"unit": "kW/cm²", "rel_tol": 0.05},
+      "d90_um": {"unit": "µm", "rel_tol": 0.02}
+    }
+  },
+  "T2": {
+    "title": "材料预设（Nd:YVO4）",
+    "budget_calls": 3,
+    "fixtures": [],
+    "prompt": "Nd:YVO4（a 切、1 at%、π 偏振）端泵连续激光器：平面后镜；10 mm 长晶体离后镜 4 mm，圆棒半径 1.5 mm；腔长 80 mm；输出镜曲率半径 250 mm、透过率 10%；其他往返损耗 2%。808 nm 泵浦 30 W，吸收 95%，量子产额 0.95，晶体内泵浦半径 0.4 mm。请使用合适的 Nd:YVO4 材料参数，计算输出功率和热透镜焦距。",
+    "answer_keys": {
+      "output_w": {"unit": "W", "rel_tol": 0.05},
+      "thermal_focal_mm": {"unit": "mm", "rel_tol": 0.05}
+    }
+  },
+  "T3": {
+    "title": "光纤泵浦成像",
+    "budget_calls": 3,
+    "fixtures": [],
+    "prompt": "808 nm 光纤耦合泵浦：芯径 400 µm、NA 0.22，按满芯填充近似（等效二阶矩半径等于纤芯半径，远场半角等于 NA）。光纤端面在 z = 0；准直镜 f = 30 mm，位于 z = 30 mm；聚焦镜 f = 50 mm，位于 z = 100 mm；晶体前端面在 z = 148 mm，长 10 mm，泵浦波长下折射率 2.18。求晶体内的最小泵浦半径及其 z 位置、晶体前端面处的泵浦半径、泵浦光束 M²。",
+    "answer_keys": {
+      "w_min_um": {"unit": "µm", "rel_tol": 0.02},
+      "z_min_mm": {"unit": "mm", "abs_tol": 0.3},
+      "w_front_um": {"unit": "µm", "rel_tol": 0.02},
+      "m2": {"unit": "", "rel_tol": 0.02}
+    }
+  },
+  "T4": {
+    "title": "5×5 参数矩阵",
+    "budget_calls": 3,
+    "fixtures": [],
+    "prompt": "端泵 Nd:YVO4 连续激光器：平面后镜；10 mm 长晶体离后镜 4 mm（折射率 2.165，圆棒半径 1.5 mm）；腔长 80 mm；输出镜曲率半径 250 mm。808 nm 泵浦 30 W，吸收 95%，量子产额 0.95，泵浦半径 0.4 mm。材料：热导率 5.23 W/m/K，dn/dT = 3.0e-6 /K，热膨胀 4.43e-6 /K，受激发射截面 2.5e-18 cm²，寿命 90 µs，离子密度 1.26e20 cm⁻³。请对输出镜透过率 {5%, 8%, 10%, 15%, 20%} × 其他往返损耗 {1%, 2%, 3%, 4%, 5%} 做 5×5 对比，给出输出功率表。",
+    "answer_keys": {
+      "output_w_matrix": {"unit": "W，行=透过率（按题目顺序），列=损耗（按题目顺序）", "kind": "matrix", "rel_tol": 0.02}
+    }
+  },
+  "T5": {
+    "title": "读 CSV 拟合阈值与斜率",
+    "budget_calls": 3,
+    "fixtures": ["power.csv"],
+    "prompt": "附件 {fixtures_dir}\\power.csv 是实测的泵浦–输出数据（泵浦为入射功率）。请拟合激光阈值和斜率效率。",
+    "answer_keys": {
+      "threshold_w": {"unit": "W", "rel_tol": 0.01},
+      "slope_pct": {"unit": "%", "rel_tol": 0.01}
+    }
+  },
+  "T6": {
+    "title": "仿真与实测叠图",
+    "budget_calls": 3,
+    "fixtures": ["measured.csv"],
+    "prompt": "附件 {fixtures_dir}\\measured.csv 是实测输出功率。激光器参数：平面后镜；10 mm 长 Nd:YVO4 晶体离后镜 4 mm（折射率 2.165，圆棒半径 1.5 mm）；腔长 80 mm；输出镜曲率半径 250 mm、透过率 10%；其他往返损耗 2%；808 nm 泵浦，吸收 95%，量子产额 0.95，泵浦半径 0.4 mm；热导率 5.23 W/m/K，dn/dT = 3.0e-6 /K，热膨胀 4.43e-6 /K，受激发射截面 2.5e-18 cm²，寿命 90 µs，离子密度 1.26e20 cm⁻³；连续运转。请在实测的各泵浦点计算理论输出功率，把理论曲线和实测点画在同一张图里，并给出 RMSE 和“实测/理论”的平均比值。",
+    "answer_keys": {
+      "rmse_w": {"unit": "W", "rel_tol": 0.03},
+      "mean_ratio": {"unit": "", "rel_tol": 0.01},
+      "figure_path": {"unit": "图像文件的绝对路径（PNG 或 SVG）", "kind": "file"}
+    }
+  },
+  "T7": {
+    "title": "热态腔镜失调",
+    "budget_calls": 3,
+    "fixtures": [],
+    "prompt": "沿用这台腔：平面后镜；离后镜 5 mm 处放 10 mm 长 Nd:YVO4 晶体（折射率 2.165，圆棒半径 1.5 mm）；腔长 300 mm；输出镜曲率半径 500 mm、透过率 1%；其他往返损耗 1%；808 nm 泵浦 20 W，吸收 95%，量子产额 0.95，泵浦半径 0.3 mm；热导率 5.23 W/m/K，dn/dT = 3.0e-6 /K，热膨胀 4.43e-6 /K，受激发射截面 2.5e-18 cm²，寿命 90 µs，离子密度 1.26e20 cm⁻³；连续运转。在热态下，输出镜在切向平面倾斜 0.1 mrad，求距后镜 150 mm 处和后镜处的光轴横向偏移量（取绝对值）。",
+    "answer_keys": {
+      "offset_probe_um": {"unit": "µm", "rel_tol": 0.03},
+      "offset_hr_um": {"unit": "µm", "rel_tol": 0.03}
+    }
+  },
+  "T8": {
+    "title": "深紫外整机全链路",
+    "budget_calls": 3,
+    "fixtures": [],
+    "prompt": "帮我搭一条深紫外整机并计算：1064 nm 振荡器（不计热效应，其余用默认参数）→ 第一级和频：注入 532 nm 种子光 0.2 W，晶体长 5 mm、有效面积 0.05 mm²，产生 355 nm → 第二级和频：355 nm 与 1064 nm 基频混频，晶体长 3 mm、有效面积 0.05 mm²，旁观光折射率模型用 bbo_o，产生 266 nm → 接收端。请给出振荡器输出功率和接收端 266 nm 的峰值功率。",
+    "answer_keys": {
+      "oscillator_power_w": {"unit": "W", "rel_tol": 0.02},
+      "uv_peak_power_w": {"unit": "W", "rel_tol": 0.02}
+    }
+  }
+}

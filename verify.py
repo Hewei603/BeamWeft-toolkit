@@ -9,8 +9,8 @@ from mcp.client.stdio import stdio_client
 
 EXPECTED_TOOLS = {
     "beamweft_capabilities", "beamweft_catalog", "beamweft_schema", "beamweft_materials",
-    "beamweft_license_status", "beamweft_run", "beamweft_scan", "beamweft_study",
-    "beamweft_chain", "beamweft_render", "beamweft_example", "beamweft_inspect_package", "beamweft_license_activate",
+    "beamweft_run", "beamweft_scan", "beamweft_study", "beamweft_matrix",
+    "beamweft_chain", "beamweft_render", "beamweft_example", "beamweft_inspect_package",
 }
 
 
@@ -32,11 +32,12 @@ async def verify(entry, output):
             studies = await read("beamweft_catalog", {})
             if studies.get("total_studies", 0) < 40:
                 raise ValueError(f"Expected full deterministic study registry, got {studies.get('total_studies')}")
-            status = await read("beamweft_license_status", {})
-            if not status["active"]:
-                return {"status": "connected", "toolkit_version": catalog["version"],
-                        "engine_version": catalog["engine_version"],
-                        "study_count": studies["total_studies"], "license": status}
+            if "beamweft_license_status" in available:
+                status = await read("beamweft_license_status", {})
+                if not status["active"]:
+                    return {"status": "connected", "toolkit_version": catalog["version"],
+                            "engine_version": catalog["engine_version"],
+                            "study_count": studies["total_studies"], "license": status}
             return await read("beamweft_example", {"output": output})
 
 

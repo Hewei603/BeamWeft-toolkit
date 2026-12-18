@@ -12,7 +12,7 @@ for an unfamiliar method; all input models use `extra="forbid"` and strict physi
 - **`resonators_optics`**: `analyze_optical_system`, `analyze_observation_planes`, `analyze_cavity_misalignment`,
   `hermite_gaussian_cavity_mode`, `propagate_paraxial_sections`, `gaussian_fiber_injection`,
   `solve_port_network`, `spatial_port_field`, `compare_section_modes`,
-  `compare_transverse_centers`, plus device laws (`aligned_lens_power`, `faraday_isolator`,
+  `compare_transverse_centers`, `fiber_pump_imaging`, plus device laws (`aligned_lens_power`, `faraday_isolator`,
   `principal_axis_transmission`, `active_q_gate_transmission`).
 - **`thermo_and_laser_dynamics`**: `radial_heat_balance`, `side_cooled_crystal_response`,
   `coupled_laser_scan`, `scan_saved_thermal_cavity`, `scan_bound_thermal_cavity`,
@@ -57,5 +57,21 @@ for an unfamiliar method; all input models use `extra="forbid"` and strict physi
      and `>= 10×` lower-state relaxation time).
    - `active_q_switch` checks periodic fixed-point convergence across consecutive periods,
      step/tolerance refinement, energy balance (`< 1e-6`), and hold-off pre-lasing (`gh`).
-     If a row reports `converged: false` or `publishable: false`, report that honestly rather
-     than quoting it as a valid operating point.
+7. **Intracavity hard apertures (`intracavity_apertures` & `clear_aperture`)**:
+   - `coupled_laser_scan` and `scan_saved_thermal_cavity` accept `intracavity_apertures: [{z_mm, diameter_mm, name}]`
+     to evaluate exact Fox–Li round-trip diffraction losses for `TEM00` ($\ell=0$), `TEM01*` ($\ell=1$, degenerate
+     with `HG10`/`HG01` in circular symmetry), and `TEM10` ($\ell=0$, 2nd radial mode) in an orthonormal
+     generalized Laguerre–Gaussian basis with exact segment-by-segment Gouy phases (`row["aperture_mode_selection"]`).
+   - By default (`apply_aperture_loss_to_power: false`), `aperture_mode_selection` is diagnostic and leaves
+     the rate-equation passive loss unchanged; set `apply_aperture_loss_to_power: true` to fold
+     `tem00_roundtrip_diffraction_loss` directly into the thermal-optical power balance (`1 - L_eff = (1 - L_pass)*(1 - L_ap)`).
+   - In `scan_saved_thermal_cavity`, element `clear_aperture` definitions are also applied in `resonant_m2`.
+8. **Hot-cavity probes (`probe_positions_mm`) & thermal misalignment**:
+   - `coupled_laser_scan` and `scan_saved_thermal_cavity` support `probe_positions_mm` to report
+     exact converged `w_t/w_s`, one-way circulating power (`P_out / T_oc`), two-way standing-wave
+     incoherent power (`2 * P_oneway`), peak irradiance (`2 * P / (pi * w_t * w_s)`), and unambiguous beam widths:
+     `d90_encircled_um` (`= d90_um = sqrt(2 ln 10) * w`, 90% encircled energy diameter),
+     `d_90pct_peak_um` (`= sqrt(-2 ln 0.90) * w`, full width at 90% peak irradiance, SP2 convention),
+     `d_fwhm_um` (`= sqrt(2 ln 2) * w`), and `d_1e2_um` (`= 2 * w`).
+   - `analyze_cavity_misalignment` accepts `thermal_cavity` (or `from_thermal_run` / `thermal_focal_mm`)
+     and `probe_positions_mm` to compute exact closed-orbit optical-axis shifts in the converged hot state.

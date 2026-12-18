@@ -1,6 +1,7 @@
 """Standalone full-capability BeamWeft optical solver toolkit (CLI + stdio MCP server)."""
 
 import argparse
+import ast
 import hashlib
 import json
 import math
@@ -39,6 +40,15 @@ from profile_plot import (
     render_scan_2d,
     render_study_chart,
 )
+from batch_tools import StudyMatrixSpec, execute_matrix, render_overlay_figure, resolve_run_source
+from pydantic import ValidationError
+from schema_helpers import (
+    check_unit_warnings,
+    compact_model_fields,
+    format_validation_error,
+    minimal_example_for,
+    suggest_close_names,
+)
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from app import license_edition
@@ -56,7 +66,7 @@ from app.physics.materials import (
 from app.version import APP_VERSION
 # Load the numerical DLLs before the MCP reader thread blocks in Windows stdio.
 from app.workbench.chain_graph import ChainSubmission, SystemChain, receiver_intensity, run_chain, save_chain
-from app.workbench.optics import OpticalScan, OpticalScan2D, scan_system, scan_system_2d
+from app.workbench.optics import OpticalScan, OpticalScan2D, analyze_system, scan_system, scan_system_2d
 from app.workbench.projects import OpticalProject, SaveProject, save_project, current_project_input
 from app.workbench.studies import BUILTINS, run_study
 from app.workbench.study_categories import study_category as _study_category
@@ -151,6 +161,13 @@ def _scan_landmarks(rows):
     return {"landmarks": [{"index": i, "row": rows[i]} for i in sorted(selected)]}
 
 
+_VERBOSE_INLINE_KEYS = frozenset({
+    "intensity", "field_real", "field_imag", "samples",
+    "thermal_map", "iteration_log", "rate_convergence_log",
+    "waveform", "power_waveform", "profile",
+})
+
+
 def _compact_inline(value, *, max_list=200, depth=0):
     """Keep MCP/CLI inline return compact while full untruncated data lives in artifacts on disk."""
     if depth > 6:
@@ -168,8 +185,17 @@ def _compact_inline(value, *, max_list=200, depth=0):
     if isinstance(value, dict):
         out = {}
         for k, v in value.items():
-            if k in {"intensity", "field_real", "field_imag", "samples"} and isinstance(v, list) and len(v) > 30:
-                out[k] = {"_truncated_length": len(v), "note": "Full array saved in artifact"}
+            if k in _VERBOSE_INLINE_KEYS and (isinstance(v, dict) or (isinstance(v, list) and len(v) > 8)):
+                if isinstance(v, list):
+                    out[k] = {"_truncated_length": len(v), "note": "Full array saved in result.json / run.json"}
+                else:
+                    out[k] = {"_saved_in_artifact": True, "keys": list(v.keys())[:10]}
+            elif k == "assumptions" and isinstance(v, list) and len(v) > 3:
+                out[k] = f"<{len(v)} assumptions saved in result.json>"
+            elif k == "transverse_mode" and isinstance(v, dict):
+                out[k] = {mk: mv for mk, mv in v.items() if mk in ("m2", "converged", "status", "basis")}
+            elif k == "study_record" and isinstance(v, dict):
+                out[k] = {mk: v[mk] for mk in ("id", "name", "version", "provider") if mk in v}
             else:
                 out[k] = _compact_inline(v, max_list=max_list, depth=depth + 1)
         return out
@@ -204,16 +230,19 @@ def example_model():
 
 def capabilities(include_schema=False):
     reg = study_registry()
+    tools = [
+        "beamweft_capabilities", "beamweft_catalog", "beamweft_schema", "beamweft_materials",
+        "beamweft_run", "beamweft_scan", "beamweft_study", "beamweft_matrix", "beamweft_chain",
+        "beamweft_render", "beamweft_example", "beamweft_inspect_package",
+    ]
+    if license_edition.COMMERCIAL_BUILD:
+        tools.extend(["beamweft_license_status", "beamweft_license_activate"])
     info = {
         "name": "BeamWeft Agent Toolkit",
         "version": TOOLKIT_VERSION,
         "engine_version": APP_VERSION,
         "transport": "local stdio",
-        "tools": [
-            "beamweft_capabilities", "beamweft_catalog", "beamweft_schema", "beamweft_materials",
-            "beamweft_run", "beamweft_scan", "beamweft_study", "beamweft_chain", "beamweft_render",
-            "beamweft_example", "beamweft_license_status", "beamweft_inspect_package", "beamweft_license_activate",
-        ],
+        "tools": tools,
         "study_count": len(reg),
         "material_count": len(available_materials()),
         "capabilities": [
@@ -267,33 +296,137 @@ def catalog(category=None, query=None):
         "total_studies": len(reg),
         "matched": len(items),
         "categories": counts,
-        "builtin_schemas": ["optical_project", "optical_scan_1d", "optical_scan_2d", "system_chain"],
+        "builtin_schemas": ["optical_project", "optical_scan_1d", "optical_scan_2d", "system_chain", "system_chain_simple", "study_matrix"],
         "studies": items,
     }
 
 
-def describe_schema(target):
+def describe_schema(target, compact=True):
+    from app.workbench.chain_builder import LaserChainSpec, StageSpec, chain_examples
+
     key = str(target).strip()
+    schema_aliases = {
+        "matrix": "study_matrix",
+        "beamweft_matrix": "study_matrix",
+        "matrix_study": "study_matrix",
+        "chain": "system_chain",
+        "beamweft_chain": "system_chain",
+        "run": "optical_project",
+        "project": "optical_project",
+        "beamweft_run": "optical_project",
+        "scan": "optical_scan_1d",
+        "scan_1d": "optical_scan_1d",
+        "scan_2d": "optical_scan_2d",
+    }
+    key = schema_aliases.get(key.casefold(), key)
     builtins = {
-        "optical_project": ("OpticalProject", "Single-pass, standing-wave or ring layout with optional incident paths, observation planes and port network.", OpticalProject.model_json_schema),
-        "optical_scan_1d": ("OpticalScan", "1D parameter scan over a single OpticalSystem element parameter.", OpticalScan.model_json_schema),
-        "optical_scan_2d": ("OpticalScan2D", "2D parameter map over two OpticalSystem element parameters.", OpticalScan2D.model_json_schema),
-        "system_chain": ("SystemChain", "Multi-section optical system graph connecting LayoutNodes and StudyNodes via ChainEdges and PhysicalLinks.", SystemChain.model_json_schema),
+        "optical_project": ("OpticalProject", "Single-pass, standing-wave or ring layout with optional incident paths, observation planes and port network.", OpticalProject),
+        "optical_scan_1d": ("OpticalScan", "1D parameter scan over a single OpticalSystem element parameter.", OpticalScan),
+        "optical_scan_2d": ("OpticalScan2D", "2D parameter map over two OpticalSystem element parameters.", OpticalScan2D),
+        "system_chain": ("SystemChain", "Multi-section laser system chain. RECOMMENDED: pass simplified 'stages' format (LaserChainSpec) instead of hand-wiring raw DAG nodes/edges.", SystemChain),
+        "system_chain_simple": ("LaserChainSpec", "Simplified sequential 'stages' format for beamweft_chain (auto-compiles to full typed SystemChain DAG).", LaserChainSpec),
+        "study_matrix": ("StudyMatrixSpec", "1D/2D parameter matrix sweep over any registered deterministic study, outputting numeric matrices, Markdown comparison tables, and SVG/PNG curves.", StudyMatrixSpec),
     }
     if key == "layout_ports":
         from app.workbench.project_outputs import layout_port_schema
         return {"target": key, "ports": layout_port_schema()}
+    if key in {"render", "overlay", "beamweft_render"}:
+        return {
+            "target": "render",
+            "kind": "builtin",
+            "title": "beamweft_render / render",
+            "scope": "Render publication SVG/PNG figures from a saved run directory, or overlay simulation curve(s) with a measured CSV scatter and compute RMSE / R² / mean_ratio.",
+            "cli_example": "beamweft.py render <run_dir> --kind overlay --measured-csv <measured.csv> --theme light --output <out_dir>",
+            "mcp_example": {
+                "source": "<run_dir_from_previous_study>",
+                "kind": "overlay",
+                "measured_csv": "<path_to_measured.csv>",
+                "theme": "light",
+                "title": "Theory vs Measured",
+            },
+            "parameters": [
+                {"name": "source", "type": "str", "required": True, "title": "Saved run directory or result.json path"},
+                {"name": "kind", "type": "str", "default": "auto", "title": "auto | overlay | layout | profile | overview | scan | study_chart | intensity_2d | chain_layout | chain_profile | chain_overview"},
+                {"name": "measured_csv", "type": "str | null", "default": None, "title": "Local CSV file with named headers (auto-skips index col & converts _mW/_um units; auto-selects kind='overlay')"},
+                {"name": "extra_sources", "type": "list[str] | null", "default": None, "title": "Additional simulation run dirs to overlay on the same plot"},
+                {"name": "x_column", "type": "str | null", "default": None, "title": "Optional CSV x column name"},
+                {"name": "y_column", "type": "str | null", "default": None, "title": "Optional CSV y column name"},
+                {"name": "theme", "type": "'light' | 'dark'", "default": "light"},
+                {"name": "title", "type": "str | null", "default": None},
+                {"name": "output", "type": "str | null", "default": None},
+            ],
+            "returns": "dict with comparison={rmse, mae, r_squared, mean_ratio, n_points, points}, csv_ingestion, and artifacts={overlay_png, overlay_svg}.",
+        }
     if key in builtins:
-        title, scope, fn = builtins[key]
-        return {"target": key, "kind": "builtin", "title": title, "scope": scope, "schema": fn()}
+        title, scope, model_cls = builtins[key]
+        example = minimal_example_for(key, model_cls)
+        if key == "system_chain":
+            templates = list(chain_examples())
+            if compact:
+                return {
+                    "target": key,
+                    "kind": "builtin",
+                    "title": title,
+                    "scope": scope,
+                    "recommended_format": "stages (LaserChainSpec — pass {title, wavelength_nm, stages: [...]} directly to beamweft_chain)",
+                    "stage_types": [
+                        "cw_or_q_oscillator (operation: cw | active_q | passive_q | ultrafast | injected; thermal: bool)",
+                        "mopa_amplifier_stage (passes, operation: cw | pulse, inputs)",
+                        "frequency_conversion_stage (operation: shg | sfg | thg | 4hg | dfg | opo | raman; second_nm, second_channel, channel_uid, crystal, seeds)",
+                        "ultrafast_dispersion_stage (inputs: elements/window_fs/samples)",
+                        "delivery_and_receiver_stage (channel_uid, fiber, surface_load)",
+                    ],
+                    "stages_fields": compact_model_fields(LaserChainSpec, max_depth=1),
+                    "stage_item_fields": compact_model_fields(StageSpec, max_depth=0),
+                    "builtin_templates": templates,
+                    "minimal_example": example,
+                    "dag_fields": compact_model_fields(SystemChain, max_depth=0),
+                    "note": "Compact view. Pass compact=false (CLI: --full) for full JSON Schema. Run beamweft_example(template='<name>') to inspect a built-in chain template.",
+                }
+            return {
+                "target": key,
+                "kind": "builtin",
+                "title": title,
+                "scope": scope,
+                "builtin_templates": templates,
+                "minimal_example": example,
+                "stages_schema": LaserChainSpec.model_json_schema(),
+                "schema": model_cls.model_json_schema(),
+            }
+        if key == "system_chain_simple" and compact:
+            return {
+                "target": key,
+                "kind": "builtin",
+                "title": title,
+                "scope": scope,
+                "required_fields": [k for k, f in model_cls.model_fields.items() if f.is_required()],
+                "fields": compact_model_fields(LaserChainSpec, max_depth=1),
+                "stage_item_fields": compact_model_fields(StageSpec, max_depth=0),
+                "builtin_templates": list(chain_examples()),
+                "minimal_example": example,
+                "note": "Compact view. Pass compact=false (CLI: --full) for full JSON Schema.",
+            }
+        if compact:
+            return {
+                "target": key,
+                "kind": "builtin",
+                "title": title,
+                "scope": scope,
+                "required_fields": [k for k, f in model_cls.model_fields.items() if f.is_required()],
+                "fields": compact_model_fields(model_cls, max_depth=1),
+                "minimal_example": example,
+                "note": "Compact view. Pass compact=false (CLI: --full) for full JSON Schema.",
+            }
+        return {"target": key, "kind": "builtin", "title": title, "scope": scope, "schema": model_cls.model_json_schema(), "minimal_example": example}
     reg = study_registry()
     if key not in reg:
-        close = [name for name in sorted(reg) if key.casefold() in name.casefold()][:10]
+        close = suggest_close_names(key, [*sorted(reg), *sorted(builtins), "layout_ports"], limit=8)
         raise ValueError(f"Unknown target '{key}'. Use beamweft_catalog to list methods. Close matches: {close}")
     study, provider = reg[key]
     from app.workbench.studies import row_port_templates
-    desc = study.describe(provider)
-    return {
+    example = minimal_example_for(key, study.inputs)
+    row_outs = row_port_templates(study)
+    base = {
         "target": key,
         "kind": "study",
         "category": _study_category(key),
@@ -304,10 +437,34 @@ def describe_schema(target):
         "metrics": dict(study.metrics),
         "input_ports": list(study.input_ports.keys()),
         "output_ports": list(study.output_ports.keys()),
-        "schema": study.inputs.model_json_schema(),
-        "row_outputs": row_port_templates(study),
-        "input_summary_spec": desc.get("inputs", []),
     }
+    if row_outs:
+        base["row_outputs"] = row_outs
+    if compact:
+        base["required_fields"] = [k for k, f in study.inputs.model_fields.items() if f.is_required()]
+        base["fields"] = compact_model_fields(study.inputs, max_depth=1)
+        if example is not None:
+            base["minimal_example"] = example
+        if key == "analyze_cavity_misalignment":
+            base["thermal_cavity_example"] = {
+                "thermal_cavity": {
+                    "operation": "cw", "medium_preset": "Nd:YVO4 (a-cut, 1 at%, π)",
+                    "pump_powers_w": [20.0], "cavity_length_mm": 300.0, "crystal_start_mm": 5.0,
+                    "gain_length_mm": 10.0, "rod_radius_mm": 1.5, "output_radius_mm": 500.0,
+                    "output_transmission": 0.01, "roundtrip_passive_loss": 0.01,
+                    "absorption_fraction": 0.95, "pump_yield": 0.95, "pump_radius_mm": 0.3,
+                },
+                "errors": [{"uid": "oc", "tilt_t_mrad": 0.1}],
+                "probe_positions_mm": [0.0, 150.0],
+            }
+        if key == "fit_power_curve":
+            base["csv_example"] = {"data_file": "/path/to/power.csv", "pump_basis": "incident"}
+        base["note"] = "Compact view (deduplicated). Pass compact=false (CLI: --full) for full JSON Schema."
+        return base
+    base["schema"] = study.inputs.model_json_schema()
+    if example is not None:
+        base["minimal_example"] = example
+    return base
 
 
 def query_materials(material=None, wavelength_nm=None, temperature_c=20.):
@@ -434,7 +591,12 @@ def calculate(model, output=None, *, _context=None):
     if _is_bundle(model):
         return _replay_bundle(model, output)
     model = _load_json_arg(model, "project")
-    request = SaveProject.model_validate({"project": model, "change_note": "Computed with BeamWeft Agent Toolkit"})
+    try:
+        OpticalProject.model_validate(model)
+        request = SaveProject.model_validate({"project": model, "change_note": "Computed with BeamWeft Agent Toolkit"})
+    except ValidationError as exc:
+        raise format_validation_error(exc, OpticalProject, "optical_project", minimal_example_for("optical_project")) from None
+    unit_warnings = check_unit_warnings(model)
     project = request.project
     if find_spec("app.workbench.tools") is None:
         elements = [element for path in (project.system, *project.incident_paths) for element in path.elements]
@@ -490,7 +652,7 @@ def calculate(model, output=None, *, _context=None):
         "wavelength_nm": result.get("wavelength_nm"), "stable_both_planes": result.get("stable_both_planes"),
         "planes": summary_planes,
         "input_issues": result.get("input_issues", []),
-        "model_warnings": result.get("model_warnings", []),
+        "model_warnings": [*result.get("model_warnings", []), *unit_warnings],
         "scope": result.get("scope", []),
         "assumptions": saved["project"].get("assumptions", []),
         "artifacts": {role: str(destination / filename) for role, filename in artifacts.items()},
@@ -505,6 +667,13 @@ def run_scan(scan, mode="1d", output=None, scan_options=None, *, _context=None):
     if _is_bundle(scan):
         return _replay_bundle(scan, output, "scan_" + mode_key, scan_options)
     scan = _load_json_arg(scan, "scan_" + mode_key)
+    scan_cls = OpticalScan if mode_key == "1d" else OpticalScan2D
+    target_name = f"optical_scan_{mode_key}"
+    try:
+        scan_cls.model_validate(scan)
+    except ValidationError as exc:
+        raise format_validation_error(exc, scan_cls, target_name, minimal_example_for(target_name)) from None
+    unit_warnings = check_unit_warnings(scan)
     result = scan_system(scan) if mode_key == "1d" else scan_system_2d(scan)
     root = _run_root(output)
     run_id = uuid4().hex
@@ -541,6 +710,7 @@ def run_scan(scan, mode="1d", output=None, scan_options=None, *, _context=None):
     return _json_clean({
         "run_id": run_id, "toolkit_version": TOOLKIT_VERSION, "engine_version": APP_VERSION,
         "mode": mode_key,
+        **({"warnings": unit_warnings} if unit_warnings else {}),
         "result": _compact_inline(result),
         "artifacts": {role: str(destination / filename) for role, filename in artifacts.items()},
     })
@@ -558,14 +728,132 @@ def _set_nested(mapping, dot_path, value):
     cur[parts[-1]] = value
 
 
+def _hot_cavity_project_from_study(method: str | None, inputs_data: dict | None, result_data: dict | None) -> tuple[dict, dict] | None:
+    """Reconstruct a converged OpticalProject + paraxial analysis from coupled_laser_scan / scan_saved_thermal_cavity / fiber_pump_imaging."""
+    if not isinstance(inputs_data, dict) or not isinstance(result_data, dict):
+        return None
+    if method == "coupled_laser_scan":
+        rows = [r for r in (result_data.get("rows") or []) if isinstance(r, dict) and r.get("status") == "ok"]
+        if not rows:
+            return None
+        row = rows[-1]
+        from app.workbench.thermo_laser_study import CoupledLaserScan
+        from app.physics.misalignment import _build_hot_cavity_from_scan
+        try:
+            scan_cfg = CoupledLaserScan.model_validate(inputs_data)
+            system = _build_hot_cavity_from_scan(scan_cfg, row.get("thermal_focal_mm"))
+            analysis = analyze_system(system)
+        except Exception:
+            return None
+        f_th = row.get("thermal_focal_mm")
+        f_txt = f"f_th={f_th:.1f} mm" if isinstance(f_th, (int, float)) and math.isfinite(f_th) else "cold"
+        proj = {
+            "title": f"Hot Cavity ({row.get('pump_w', 0):g} W, {f_txt})",
+            "system": system.model_dump(mode="json"),
+        }
+        return proj, analysis
+    if method == "scan_saved_thermal_cavity":
+        rows = [r for r in (result_data.get("rows") or []) if isinstance(r, dict) and r.get("status") == "ok"]
+        if not rows or "layout" not in inputs_data:
+            return None
+        row = rows[-1]
+        from app.workbench.optics import OpticalSystem
+        from app.physics.misalignment import _inject_thermal_lens
+        try:
+            sys_obj = OpticalSystem.model_validate(inputs_data["layout"]["system"])
+            system = _inject_thermal_lens(sys_obj, row.get("thermal_focal_mm"), inputs_data.get("gain_uid"))
+            analysis = analyze_system(system)
+        except Exception:
+            return None
+        proj = {
+            "title": f"Saved Thermal Cavity ({row.get('pump_w', 0):g} W)",
+            "system": system.model_dump(mode="json"),
+        }
+        return proj, analysis
+    if method == "fiber_pump_imaging":
+        try:
+            from app.workbench.pump_imaging_study import FiberPumpImaging
+            from app.workbench.optics import OpticalSystem
+            cfg = FiberPumpImaging.model_validate(inputs_data)
+            w0_mm = (cfg.exit_waist_radius_um if cfg.exit_waist_radius_um is not None else cfg.core_diameter_um / 2.0) / 1000.0
+            angle_rad = (cfg.farfield_half_angle_mrad if cfg.farfield_half_angle_mrad is not None else cfg.fiber_na * 1000.0) / 1000.0
+            m2 = max(1.0, math.pi * w0_mm * angle_rad / (cfg.pump_wavelength_nm * 1e-6))
+            d1 = cfg.collimator_z_mm - cfg.source_z_mm
+            d2 = cfg.focus_lens_z_mm - cfg.collimator_z_mm
+            d3 = cfg.crystal_front_mm - cfg.focus_lens_z_mm
+            elems = [
+                {"uid": "s1", "kind": "space", "name": "Fiber to L1", "length_mm": d1},
+                {"uid": "l1", "kind": "lens", "name": "Collimator L1", "focal_mm": cfg.collimator_f_mm},
+                {"uid": "s2", "kind": "space", "name": "L1 to L2", "length_mm": d2},
+                {"uid": "l2", "kind": "lens", "name": "Focus L2", "focal_mm": cfg.focus_f_mm},
+                {"uid": "s3", "kind": "space", "name": "L2 to Crystal", "length_mm": d3},
+                {"uid": "crystal", "kind": "space", "name": "Gain Crystal", "length_mm": cfg.crystal_length_mm, "n": cfg.pump_index, "medium_role": "gain"},
+            ]
+            system = OpticalSystem.model_validate({
+                "mode": "single_pass",
+                "wavelength_nm": cfg.pump_wavelength_nm,
+                "input_radius_mm": w0_mm,
+                "beam_quality_m2": m2,
+                "elements": elems,
+            })
+            analysis = analyze_system(system)
+        except Exception:
+            return None
+        proj = {
+            "title": f"Fiber Pump Imaging (f1={cfg.collimator_f_mm:g}, f2={cfg.focus_f_mm:g} mm)",
+            "system": system.model_dump(mode="json"),
+        }
+        return proj, analysis
+    return None
+
+
 def execute_study(method, inputs, output=None, local_files=None, *, _context=None):
     _require_toolkit_license()
     reg = study_registry()
     if method not in reg:
-        close = [name for name in sorted(reg) if str(method).casefold() in name.casefold()][:10]
+        close = suggest_close_names(str(method), sorted(reg), limit=8)
         raise ValueError(f"Unknown study method '{method}'. Use beamweft_catalog to list methods. Close matches: {close}")
     study, provider = reg[method]
     payload = dict(inputs or {})
+    if method == "analyze_cavity_misalignment" and payload.get("from_thermal_run"):
+        run_ref = resolve_run_source(str(payload.pop("from_thermal_run")))
+        run_dir = run_ref if run_ref.is_dir() else run_ref.parent
+        res_p = (run_dir / "result.json") if run_ref.is_dir() else run_ref
+        inp_p = run_dir / "inputs.json"
+        if not res_p.is_file():
+            raise ValueError(f"from_thermal_run result not found: {res_p}")
+        saved_res = json.loads(res_p.read_text(encoding="utf-8-sig"))
+        rows = saved_res.get("rows") or []
+        pidx = int(payload.get("thermal_pump_index", 0))
+        if pidx >= len(rows):
+            raise ValueError(f"thermal_pump_index={pidx} out of range for thermal run ({len(rows)} rows).")
+        f_th = rows[pidx].get("thermal_focal_mm")
+        saved_inp = json.loads(inp_p.read_text(encoding="utf-8-sig")) if inp_p.is_file() else {}
+        if "layout" in saved_inp and "gain_uid" in saved_inp:
+            payload.setdefault("system", saved_inp["layout"]["system"])
+            payload.setdefault("gain_uid", saved_inp["gain_uid"])
+            payload["thermal_focal_mm"] = f_th
+        else:
+            from app.workbench.thermo_laser_study import CoupledLaserScan
+            from app.physics.misalignment import _build_hot_cavity_from_scan
+            scan_cfg = CoupledLaserScan.model_validate(saved_inp)
+            payload.setdefault("system", _build_hot_cavity_from_scan(scan_cfg, f_th).model_dump(mode="json"))
+    merged_files = dict(local_files or {})
+    # Auto-promote plain string file paths (or {"path": "..."}) passed to OriginalFile fields.
+    for orig_field in study.original_inputs:
+        val = payload.get(orig_field)
+        if isinstance(val, str) and val.strip():
+            merged_files.setdefault(orig_field, val.strip())
+            payload.pop(orig_field, None)
+        elif isinstance(val, dict) and isinstance(val.get("path"), str) and val["path"].strip() and "attachment_id" not in val:
+            merged_files.setdefault(orig_field, val["path"].strip())
+            payload.pop(orig_field, None)
+    unit_warnings = check_unit_warnings(payload)
+    if not merged_files:
+        try:
+            study.inputs.model_validate(payload)
+        except ValidationError as exc:
+            raise format_validation_error(exc, study.inputs, method, minimal_example_for(method, study.inputs)) from None
     root = _run_root(output)
     run_id = uuid4().hex
     destination = root / f"study-{method}-{run_id}"
@@ -576,8 +864,8 @@ def execute_study(method, inputs, output=None, local_files=None, *, _context=Non
         try:
             with Session(engine) as session:
                 case = session.get(ExperimentCase, case_id)
-                if local_files:
-                    for field_path, raw_path in local_files.items():
+                if merged_files:
+                    for field_path, raw_path in merged_files.items():
                         src = Path(raw_path).expanduser().resolve()
                         if not src.is_file():
                             raise ValueError(f"Local file not found for '{field_path}': {src}")
@@ -590,9 +878,24 @@ def execute_study(method, inputs, output=None, local_files=None, *, _context=Non
                         _set_nested(payload, field_path, {"attachment_id": att.id, "sha256": digest})
                 session.commit()
                 case_id = case.id
-            result = run_study(engine, case_id, study, provider, payload)
+            try:
+                result = run_study(engine, case_id, study, provider, payload)
+            except ValidationError as exc:
+                raise format_validation_error(exc, study.inputs, method, minimal_example_for(method, study.inputs)) from None
+            if unit_warnings and isinstance(result, dict):
+                result = {**result, "warnings": [*list(result.get("warnings") or []), *unit_warnings]}
+            hot_layout = _hot_cavity_project_from_study(method, payload, result)
             with Session(engine) as session:
                 case = session.get(ExperimentCase, case_id)
+                if hot_layout is not None:
+                    try:
+                        save_project(
+                            session,
+                            case.id,
+                            SaveProject(project=hot_layout[0], change_note=f"Auto-exported layout from {method}"),
+                        )
+                    except Exception:
+                        pass
                 write_package(session, case, folder / "project.beamweft", Principal("agent-toolkit", "user"),
                               opening_study_id=result["study_record"]["id"])
         finally:
@@ -601,6 +904,14 @@ def execute_study(method, inputs, output=None, local_files=None, *, _context=Non
         save_json(payload, folder / "inputs.json")
         save_json(result, folder / "result.json")
         artifacts = {"project": "project.beamweft", "inputs": "inputs.json", "result": "result.json"}
+        if hot_layout is not None:
+            hot_proj, hot_analysis = hot_layout
+            save_json(hot_proj, folder / "cavity_model.json")
+            save_json(hot_analysis, folder / "cavity_analysis.json")
+            layout_svg = render_optical_layout(hot_proj, hot_analysis, theme="light", title=hot_proj.get("title"))
+            if layout_svg:
+                (folder / "layout.svg").write_text(layout_svg, encoding="utf-8")
+                artifacts["layout"] = "layout.svg"
         chart = render_study_chart(study.title, study, result)
         if chart:
             (folder / "chart.svg").write_text(chart, encoding="utf-8")
@@ -635,9 +946,16 @@ def execute_chain(graph, output=None, *, _context=None):
         return _replay_bundle(graph, output, "chain")
     graph = _load_json_arg(graph, "chain")
     if "stages" in graph:
-        from app.workbench.chain_builder import compile_laser_chain
+        from app.workbench.chain_builder import LaserChainSpec, compile_laser_chain
+        try:
+            LaserChainSpec.model_validate(graph)
+        except ValidationError as exc:
+            raise format_validation_error(exc, LaserChainSpec, "system_chain_simple", minimal_example_for("system_chain_simple")) from None
         graph = compile_laser_chain(graph)
-    submission = ChainSubmission.model_validate({"graph": graph})
+    try:
+        submission = ChainSubmission.model_validate({"graph": graph})
+    except ValidationError as exc:
+        raise format_validation_error(exc, SystemChain, "system_chain", minimal_example_for("system_chain")) from None
     root = _run_root(output)
     run_id = uuid4().hex
     destination = root / f"chain-{run_id}"
@@ -697,43 +1015,126 @@ def execute_chain(graph, output=None, *, _context=None):
         folder.rename(destination)
 
     nodes_summary = []
+    summary_outputs = {}
     for step in chain_run.get("nodes", []):
         entry = {k: step[k] for k in ("uid", "status", "model_status", "summary", "message", "warnings", "blocked_by") if k in step}
         entry["issues"] = step.get("issues") or []
         if "outputs" in step:
-            entry["scalar_outputs"] = {
+            scalars = {
                 port: info["value"] for port, info in step["outputs"].items()
                 if isinstance(info, dict) and "value" in info and (not isinstance(info["value"], (list, dict))
                    or isinstance(info["value"], list) and len(info["value"]) == 2
                    and all(type(x) in (float, int) for x in info["value"]))
             }
+            entry["scalar_outputs"] = scalars
+            if scalars:
+                summary_outputs[step["uid"]] = scalars
         nodes_summary.append(entry)
+    spatial_raw = chain_run.get("spatial")
+    spatial_compact = None
+    if isinstance(spatial_raw, dict):
+        recs = [
+            {k: r[k] for k in ("uid", "status", "wavelength_nm", "peak_power_w", "total_power_w", "power_w") if k in r}
+            for r in (spatial_raw.get("receivers") or [])
+        ]
+        spatial_compact = {
+            "status": spatial_raw.get("status"),
+            "receivers": recs,
+            "note": "Full spatial grids and traces saved in run.json and receiver-*.json",
+        }
     return _json_clean({
         "run_id": run_id,
         "toolkit_version": TOOLKIT_VERSION,
         "engine_version": APP_VERSION,
         "title": submission.graph.title,
         "status": chain_run.get("status"),
+        "summary_outputs": summary_outputs,
         "incomplete_endpoints": chain_run.get("incomplete_endpoints", []),
         "warnings": chain_run.get("warnings", []),
         "nodes": nodes_summary,
-        "spatial": _compact_inline(chain_run.get("spatial"), max_list=20) if chain_run.get("spatial") else None,
+        "spatial": spatial_compact,
         "artifacts": {role: str(destination / filename) for role, filename in artifacts.items()},
     })
 
 
-def render_artifacts(source, kind="auto", theme="light", title=None, output=None):
-    """Re-render optical schematics, profiles, scans, study charts or 2D intensity heatmaps from saved run artifacts."""
-    src = Path(source).expanduser().resolve()
-    if not src.exists():
-        raise ValueError(f"Source path not found: {src}")
+def run_matrix(
+    spec=None,
+    *,
+    method=None,
+    base_inputs=None,
+    axes=None,
+    metrics=None,
+    title=None,
+    x_label=None,
+    y_label=None,
+    y_labels=None,
+    output=None,
+    theme="light",
+):
+    _require_toolkit_license()
+    if spec is not None:
+        data = _load_json_arg(spec, "study_matrix")
+        method = method or data.get("method")
+        base_inputs = base_inputs if base_inputs is not None else data.get("base_inputs", {})
+        axes = axes if axes is not None else data.get("axes")
+        metrics = metrics if metrics is not None else data.get("metrics")
+        title = title if title is not None else data.get("title")
+        x_label = x_label if x_label is not None else data.get("x_label")
+        y_label = y_label if y_label is not None else data.get("y_label")
+        y_labels = y_labels if y_labels is not None else data.get("y_labels")
+    return execute_matrix(
+        method=method or "",
+        base_inputs=base_inputs or {},
+        axes=axes,
+        metrics=metrics,
+        title=title,
+        x_label=x_label,
+        y_label=y_label,
+        y_labels=y_labels,
+        output=output,
+        theme=theme,
+        study_registry_fn=study_registry,
+        run_root_fn=_run_root,
+        json_clean_fn=_json_clean,
+        save_json_fn=save_json,
+        toolkit_version=TOOLKIT_VERSION,
+        engine_version=APP_VERSION,
+    )
+
+
+def render_artifacts(source, kind="auto", theme="light", title=None, output=None, *,
+                     measured_csv=None, extra_sources=None, labels=None,
+                     x_column=None, y_column=None, x_unit=None, y_unit=None,
+                     sim_x=None, sim_y=None):
+    """Re-render optical schematics, profiles, scans, study charts, 2D heatmaps, or simulation-vs-CSV overlays."""
+    requested_src = Path(source).expanduser().resolve()
+    src = resolve_run_source(requested_src)
     theme_key = str(theme or "light").strip().lower()
     if theme_key not in {"light", "dark"}:
         raise ValueError("Theme must be 'light' or 'dark'.")
     kind_key = str(kind or "auto").strip().lower()
-    valid_kinds = {"auto", "layout", "profile", "overview", "scan", "study_chart", "intensity_2d", "chain_layout", "chain_profile", "chain_overview"}
+    if kind_key == "auto" and (measured_csv is not None or extra_sources):
+        kind_key = "overlay"
+    valid_kinds = {"auto", "layout", "profile", "overview", "scan", "study_chart", "intensity_2d",
+                   "chain_layout", "chain_profile", "chain_overview", "overlay"}
     if kind_key not in valid_kinds:
         raise ValueError(f"Unknown render kind '{kind}'. Choose one of: {sorted(valid_kinds)}")
+    if kind_key == "overlay":
+        return _json_clean(render_overlay_figure(
+            source=src,
+            measured_csv=measured_csv,
+            extra_sources=extra_sources,
+            labels=labels,
+            x_column=x_column,
+            y_column=y_column,
+            x_unit=x_unit,
+            y_unit=y_unit,
+            sim_x=sim_x,
+            sim_y=sim_y,
+            theme=theme_key,
+            title=title,
+            output=output,
+        ))
 
     base_dir = src if src.is_dir() else src.parent
     out_dir = Path(output).expanduser().resolve() if output else (base_dir / f"figures-{theme_key}")
@@ -810,6 +1211,29 @@ def render_artifacts(source, kind="auto", theme="light", title=None, output=None
                 (out_dir / "intensity.png").write_bytes(png_bytes)
                 written["intensity_svg"] = str(out_dir / "intensity.svg")
                 written["intensity_png"] = str(out_dir / "intensity.png")
+        if kind_key in {"auto", "layout", "profile", "overview"}:
+            cav_model = read_if("cavity_model.json")
+            cav_analysis = read_if("cavity_analysis.json")
+            if not (cav_model and cav_analysis):
+                rebuilt = _hot_cavity_project_from_study(method, read_if("inputs.json"), result)
+                if rebuilt is not None:
+                    cav_model, cav_analysis = rebuilt
+            if cav_model and cav_analysis:
+                if kind_key in {"auto", "layout"}:
+                    svg_txt = render_optical_layout(cav_model, cav_analysis, theme=theme_key, title=title or cav_model.get("title"))
+                    if svg_txt:
+                        (out_dir / "layout.svg").write_text(svg_txt, encoding="utf-8")
+                        written["layout"] = str(out_dir / "layout.svg")
+                if kind_key in {"auto", "profile"}:
+                    svg_txt = render_profile(title or cav_model.get("title") or "Beam Profile", cav_analysis, theme=theme_key)
+                    if svg_txt:
+                        (out_dir / "profile.svg").write_text(svg_txt, encoding="utf-8")
+                        written["profile"] = str(out_dir / "profile.svg")
+                if kind_key in {"auto", "overview"}:
+                    png = render_overview_png(cav_model, cav_analysis, theme=theme_key, title=title or cav_model.get("title"))
+                    if png:
+                        (out_dir / "overview.png").write_bytes(png)
+                        written["overview"] = str(out_dir / "overview.png")
 
     if chain and run:
         if kind_key in {"auto", "chain_layout"}:
@@ -874,30 +1298,31 @@ def serve():
         return catalog(category, query)
 
     @server.tool()
-    def beamweft_schema(target: str) -> dict:
-        """Fetch exact JSON Schema, units and scope for any study method name, or 'optical_project', 'optical_scan_1d', 'optical_scan_2d', 'system_chain'."""
-        return describe_schema(target)
+    def beamweft_schema(target: str, compact: bool = True) -> dict:
+        """Fetch compact field list, units, defaults and a runnable minimal_example for any study method name, or 'optical_project', 'optical_scan_1d', 'optical_scan_2d', 'system_chain', 'system_chain_simple'. Set compact=False for full JSON Schema."""
+        return describe_schema(target, compact=compact)
 
     @server.tool()
     def beamweft_materials(material: str | None = None, wavelength_nm: float | None = None, temperature_c: float = 20.) -> dict:
         """List built-in optical dispersion materials or compute complex refractive index n, k and validity bounds at wavelength_nm."""
         return query_materials(material, wavelength_nm, temperature_c)
 
-    @server.tool()
-    def beamweft_license_status() -> dict:
-        """Read local toolkit entitlement and device request. Works before purchase and offline."""
-        return entitlement()
-
     server.tool()(beamweft_inspect_package)
 
-    @server.tool()
-    def beamweft_license_activate(certificate: str) -> dict:
-        """Activate this device using a signed certificate file or JSON certificate text."""
-        return activate(certificate)
+    if license_edition.COMMERCIAL_BUILD:
+        @server.tool()
+        def beamweft_license_status() -> dict:
+            """Read local toolkit entitlement and device request. Works before purchase and offline."""
+            return entitlement()
+
+        @server.tool()
+        def beamweft_license_activate(certificate: str) -> dict:
+            """Activate this device using a signed certificate file or JSON certificate text."""
+            return activate(certificate)
 
     @server.tool()
     def beamweft_example(output: str | None = None, template: str | None = None) -> dict:
-        """Run the built-in Gaussian lens reference calculation and export project.beamweft, profile.svg and result.json."""
+        """Run the built-in Gaussian lens reference calculation, or pass template='list' / template='uv_cascade' (etc.) to run a built-in full SystemChain template."""
         return run_example(output, template)
 
     @server.tool()
@@ -910,21 +1335,71 @@ def serve():
         """Run a 1D ('1d') or 2D ('2d') paraxial parameter scan (stability windows, spot radius / waist maps) on an OpticalSystem."""
         return run_scan(scan, mode, output, scan_options)
 
-    @server.tool()
     def beamweft_study(method: str, inputs: dict, output: str | None = None, local_files: dict[str, str] | None = None) -> dict:
-        """Run any of BeamWeft's 51 registered deterministic physics studies by method name. Optional local_files maps input field paths to local file paths for image/file studies."""
         return execute_study(method, inputs, output, local_files)
+
+    beamweft_study.__doc__ = (
+        f"Run any of BeamWeft's {len(BUILTINS)} registered deterministic physics studies by method name. "
+        "Optional local_files maps input field paths to local file paths for file/image studies."
+    )
+    server.tool()(beamweft_study)
+
+    @server.tool()
+    def beamweft_matrix(
+        method: str,
+        base_inputs: dict,
+        axes: list[dict] | dict,
+        metrics: list[str] | None = None,
+        title: str | None = None,
+        x_label: str | None = None,
+        y_label: str | None = None,
+        y_labels: dict[str, str] | list[str] | None = None,
+        output: str | None = None,
+        theme: str = "light",
+    ) -> dict:
+        """Run a 1D or 2D parameter matrix sweep over any registered BeamWeft study (e.g. 5x5 T_oc x passive_loss on coupled_laser_scan). Returns numeric matrices, Markdown comparison tables, and multi-panel + per-metric SVG/PNG charts with friendly axis labels."""
+        return run_matrix(
+            method=method,
+            base_inputs=base_inputs,
+            axes=axes,
+            metrics=metrics,
+            title=title,
+            x_label=x_label,
+            y_label=y_label,
+            y_labels=y_labels,
+            output=output,
+            theme=theme,
+        )
 
     @server.tool()
     def beamweft_chain(graph: dict | str, output: str | None = None) -> dict:
-        """Run a full multi-section SystemChain (LayoutNodes + StudyNodes + ChainEdges + PhysicalLinks + 2D spatial snapshots) and export an editable project.beamweft + layout/profile/receiver figures."""
+        """Run a full multi-section laser chain. RECOMMENDED: pass simplified {title, wavelength_nm, stages: [...]} (see beamweft_schema('system_chain_simple') or beamweft_example(template='list')), or a full SystemChain DAG (nodes/edges/physical_links). Exports editable project.beamweft + layout/profile/receiver figures."""
         return execute_chain(graph, output)
 
     @server.tool()
-    def beamweft_render(source: str, kind: str = "auto", theme: str = "light",
-                        title: str | None = None, output: str | None = None) -> dict:
-        """Render or re-render publication SVG/PNG figures (layout, profile, overview = report-ready PNG of layout + zoomed w(z), scan, study_chart, intensity_2d, chain_layout, chain_profile) from any saved run directory or JSON artifact in light or dark theme."""
-        return render_artifacts(source, kind, theme, title, output)
+    def beamweft_render(
+        source: str,
+        kind: str = "auto",
+        theme: str = "light",
+        title: str | None = None,
+        output: str | None = None,
+        measured_csv: str | None = None,
+        extra_sources: list[str] | None = None,
+        labels: list[str] | None = None,
+        x_column: str | None = None,
+        y_column: str | None = None,
+        x_unit: str | None = None,
+        y_unit: str | None = None,
+        sim_x: str | None = None,
+        sim_y: str | None = None,
+    ) -> dict:
+        """Render publication SVG/PNG figures (layout, profile, overview, scan, study_chart, intensity_2d, chain_layout, chain_profile, or overlay = multi-curve simulation + measured CSV scatter with RMSE/R²/mean_ratio) in light or dark theme."""
+        return render_artifacts(
+            source, kind, theme, title, output,
+            measured_csv=measured_csv, extra_sources=extra_sources, labels=labels,
+            x_column=x_column, y_column=y_column, x_unit=x_unit, y_unit=y_unit,
+            sim_x=sim_x, sim_y=sim_y,
+        )
 
     server.run(transport="stdio")
 
@@ -1005,9 +1480,24 @@ def beamweft_inspect_package(package: str, extract_to: str | None = None) -> dic
 def _load_json_arg(path_or_dash, kind=None):
     if isinstance(path_or_dash, dict):
         return path_or_dash
-    if str(path_or_dash) == "-":
+    raw = str(path_or_dash).strip()
+    if raw == "-":
         return json.loads(sys.stdin.read())
-    path = Path(path_or_dash).expanduser()
+    if raw.startswith("{") or raw.startswith("["):
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            try:
+                parsed = ast.literal_eval(raw)
+                if isinstance(parsed, (dict, list)):
+                    return parsed
+            except Exception:
+                pass
+            raise ValueError(
+                "Invalid inline JSON argument (on Windows PowerShell, quotes inside inline JSON are stripped). "
+                "Write the JSON object to a file (e.g. inputs.json) and pass the file path instead."
+            ) from None
+    path = Path(raw).expanduser()
     if path.suffix.lower() == ".beamweft":
         info = beamweft_inspect_package(path)
         if kind == "chain" and info["system_chains"]:
@@ -1030,11 +1520,12 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("mcp", help="Serve local MCP tools over stdio")
     commands.add_parser("capabilities", help="Print scientific scope and example").add_argument("--schema", action="store_true")
-    cat = commands.add_parser("catalog", help="List or search all 51 deterministic physics studies")
+    cat = commands.add_parser("catalog", help=f"List or search all {len(BUILTINS)} deterministic physics studies")
     cat.add_argument("--category", default=None)
     cat.add_argument("--query", default=None)
-    sch = commands.add_parser("schema", help="Print JSON Schema for a study or builtin contract")
+    sch = commands.add_parser("schema", help="Print compact field schema & minimal_example (--full for full JSON Schema)")
     sch.add_argument("target")
+    sch.add_argument("--full", action="store_true", help="Output full JSON Schema instead of compact view")
     mat = commands.add_parser("materials", help="List built-in materials or evaluate index at wavelength_nm")
     mat.add_argument("material", nargs="?", default=None)
     mat.add_argument("--temperature-c", type=float, default=20.)
@@ -1059,18 +1550,31 @@ def main():
     sc.add_argument("--axes", help="Scan axes JSON to use with a .beamweft document")
     st = commands.add_parser("study", help="Run any registered deterministic BeamWeft study")
     st.add_argument("method")
-    st.add_argument("inputs")
+    st.add_argument("inputs", nargs="?", default="{}", help="JSON file path, inline JSON string, or '-' for stdin")
     st.add_argument("--file", action="append", default=[], dest="files", help="Bind local file: FIELD=PATH")
     st.add_argument("--output", type=Path)
-    ch = commands.add_parser("chain", help="Run a multi-section SystemChain JSON")
+    mx = commands.add_parser("matrix", help="Run a 1D/2D parameter matrix sweep over any registered study")
+    mx.add_argument("spec", help="Matrix spec JSON file, inline JSON, or '-'")
+    mx.add_argument("--output", type=Path)
+    mx.add_argument("--theme", default="light", choices=("light", "dark"))
+    ch = commands.add_parser("chain", help="Run a multi-section laser chain (supports simplified 'stages' format or full SystemChain DAG)")
     ch.add_argument("graph")
     ch.add_argument("--output", type=Path)
-    rn = commands.add_parser("render", help="Render SVG/PNG optical figures from a saved run directory or JSON artifact")
+    rn = commands.add_parser("render", help="Render SVG/PNG optical figures or simulation-vs-CSV overlays from a saved run directory")
     rn.add_argument("source", type=Path)
-    rn.add_argument("--kind", default="auto", choices=("auto", "layout", "profile", "overview", "scan", "study_chart", "intensity_2d", "chain_layout", "chain_profile", "chain_overview"))
+    rn.add_argument("--kind", default="auto", choices=("auto", "layout", "profile", "overview", "scan", "study_chart", "intensity_2d", "chain_layout", "chain_profile", "chain_overview", "overlay"))
     rn.add_argument("--theme", default="light", choices=("light", "dark"))
     rn.add_argument("--title", default=None)
     rn.add_argument("--output", type=Path)
+    rn.add_argument("--measured-csv", default=None, dest="measured_csv", help="Overlay measured CSV scatter and compute RMSE/R²/mean_ratio")
+    rn.add_argument("--extra-source", action="append", default=[], dest="extra_sources", help="Additional simulation run directory/result.json to overlay")
+    rn.add_argument("--label", action="append", default=[], dest="labels", help="Curve legend label(s)")
+    rn.add_argument("--x-column", default=None, dest="x_column")
+    rn.add_argument("--y-column", default=None, dest="y_column")
+    rn.add_argument("--x-unit", default=None, dest="x_unit")
+    rn.add_argument("--y-unit", default=None, dest="y_unit")
+    rn.add_argument("--sim-x", default=None, dest="sim_x")
+    rn.add_argument("--sim-y", default=None, dest="sim_y")
     aliases = {"--inspect-package": ["inspect-package"], "--activate": ["license", "activate"],
                "--license-status": ["license", "status"]}
     argv = sys.argv[1:]
@@ -1086,7 +1590,7 @@ def main():
         elif args.command == "catalog":
             value = catalog(args.category, args.query)
         elif args.command == "schema":
-            value = describe_schema(args.target)
+            value = describe_schema(args.target, compact=not args.full)
         elif args.command == "materials":
             value = query_materials(args.material, args.wavelength_nm, args.temperature_c)
         elif args.command == "example":
@@ -1099,10 +1603,23 @@ def main():
             value = run_scan(args.scan, args.mode, args.output, _load_json_arg(args.axes) if args.axes else None)
         elif args.command == "study":
             value = execute_study(args.method, _load_json_arg(args.inputs), args.output, _parse_kv_files(args.files))
+        elif args.command == "matrix":
+            value = run_matrix(args.spec, output=args.output, theme=args.theme)
         elif args.command == "chain":
             value = execute_chain(args.graph, args.output)
         elif args.command == "render":
-            value = render_artifacts(args.source, args.kind, args.theme, args.title, args.output)
+            value = render_artifacts(
+                args.source, args.kind, args.theme, args.title, args.output,
+                measured_csv=args.measured_csv,
+                extra_sources=args.extra_sources or None,
+                labels=args.labels or None,
+                x_column=args.x_column,
+                y_column=args.y_column,
+                x_unit=args.x_unit,
+                y_unit=args.y_unit,
+                sim_x=args.sim_x,
+                sim_y=args.sim_y,
+            )
         else:
             raise ValueError(f"Unsupported command: {args.command}")
         print(json.dumps(_json_clean(value), ensure_ascii=False, allow_nan=False))
