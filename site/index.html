@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#050807">
-  <meta name="description" content="BeamWeft Agent Toolkit 0.3：将 64 项确定性激光物理求解器、13 项 MCP/CLI 工具、热腔/调Q/三倍频/拉曼/超快 CPA/镀膜/衍射多段全链路与出版级光学可视化一键接入 Antigravity、Codex、Claude Code 等任意 AI Agent。">
+  <meta name="description" content="BeamWeft Agent Toolkit 0.3（Apache-2.0 开源）：将 64 项跨物理域确定性激光与光学求解器（高斯光束、谐振腔、热光、动力学、非线性、薄膜镀膜、二维衍射与实验拟合）及 13 项 MCP/CLI 工具一键接入 Antigravity、Codex、Claude Code 等任意 AI Agent。">
   <meta property="og:site_name" content="BeamWeft">
-  <meta property="og:title" content="BeamWeft Agent Toolkit 0.3 · 64 求解器与 13 项 MCP 激光光学仿真 AI 工具箱">
-  <meta property="og:description" content="64 项确定性激光物理求解器 + 13 项 MCP/CLI 工具 + 全链路非线性三维/二维出图，纯本地离线一键接入你的 AI Agent。">
+  <meta property="og:title" content="BeamWeft Agent Toolkit 0.3 · 开源通用激光与光学仿真 AI MCP 物理引擎">
+  <meta property="og:description" content="Apache-2.0 开源免费：64 项通用激光与光学物理求解器 + 13 项 MCP/CLI 工具 + 出版级出图，纯本地离线一键接入你的 AI Agent。">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="BeamWeft Agent Toolkit 0.3 · 激光光学仿真 MCP/CLI AI 工具箱">
-  <meta name="twitter:description" content="64 项确定性激光物理求解器 + 13 项 MCP/CLI 工具，适配 Claude Code、Codex、Antigravity、WorkBuddy、TRAE 与 DeepSeek Harness。">
+  <meta name="twitter:title" content="BeamWeft Agent Toolkit 0.3 · 开源通用光学与激光仿真 MCP/CLI 工具箱">
+  <meta name="twitter:description" content="64 项跨物理域确定性光学求解器 + 13 项 MCP/CLI 工具，适配 Claude Code、Codex、Antigravity、WorkBuddy、TRAE 与 DeepSeek Harness。">
   <title>BeamWeft Agent Toolkit · 激光光学仿真 MCP / AI 工具箱</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/icon-192.png">
@@ -30,8 +30,11 @@
     "applicationSubCategory": "MCP Server for Laser and Optical Simulation",
     "operatingSystem": "Windows 10, Windows 11 (x64)",
     "softwareVersion": "0.3.0",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "isAccessibleForFree": true,
+    "codeRepository": "https://github.com/Hewei603/BeamWeft-toolkit",
     "url": "https://beamweft.com/skills/beamweft-agent-toolkit/",
-    "downloadUrl": "https://github.com/Hewei603/BeamWeft-website/releases/download/v1.9.1/BeamWeft-Agent.pyz",
+    "downloadUrl": "https://github.com/Hewei603/BeamWeft/releases/download/v1.9.2/BeamWeft-Agent.pyz",
     "description": "Local offline MCP server and CLI exposing 64 deterministic laser and optical physics solvers, 13 symmetric tools, full-chain SystemChain simulation, and publication-grade dark/light plotting for AI coding agents."
   }
   </script>
@@ -41,7 +44,7 @@
 <body id="top">
   <header class="masthead"><div class="wrap masthead-inner">
     <a class="brand" href="#top" aria-label="BeamWeft"><img class="brand-mark" src="./assets/icon-192.png" alt="" width="30" height="30"><span>BeamWeft</span><small class="brand-tag" lang="en">TOOLKIT 0.3</small></a>
-    <nav aria-label="页面导航"><a href="#example" data-t="output">全链路样例</a><a href="#setup" data-t="setup">部署配置</a><a href="#license" data-t="license">购买与授权</a></nav>
+    <nav aria-label="页面导航"><a href="#example" data-t="output">全链路样例</a><a href="#setup" data-t="setup">部署配置</a><a href="#license" data-t="license">开源与交流</a><a href="https://github.com/Hewei603/BeamWeft-toolkit" target="_blank" rel="noreferrer">GitHub ↗</a></nav>
     <button class="language" type="button" id="language" aria-label="Switch to English" lang="en">EN</button>
   </div></header>
 
@@ -54,11 +57,11 @@
       </div>
       <div class="wrap hero-body">
         <p class="product-name" lang="en"><span class="pulse-dot" aria-hidden="true"></span>BEAMWEFT // AGENT TOOLKIT 0.3</p>
-        <h1 id="title" data-t="title">给你的 AI Agent 装上确定性激光物理引擎</h1>
-        <p class="lead" data-t="lead">把任务书、器件 PDF、库存表和相机光斑图丢进文件夹——宿主 Agent 自主编排 64 项确定性物理求解器，从热腔振荡、主被动调 Q、三倍频/拉曼/OPO、飞秒 CPA、薄膜镀膜到 2D 菲涅耳衍射一次算通，直接交付暗/白双底出版级光路总图、二维光斑热图与可编辑 .beamweft 工程。</p>
+        <h1 id="title" data-t="title">给你的 AI Agent 装上通用激光与光学物理引擎</h1>
+        <p class="lead" data-t="lead">把任意激光或光学任务的说明、器件 PDF、库存表和相机光斑图丢进文件夹——宿主 Agent 自主编排 64 项确定性物理求解器，覆盖单程光路、谐振腔与热透镜、激光动力学、任意晶体非线性转换、超快色散、薄膜镀膜、二维衍射及实测光束拟合，交付暗/白双底出版级图纸与可编辑 .beamweft 工程。</p>
         <div class="actions">
           <a class="button primary" href="#setup"><span data-t="choose">一键接入我的 Agent</span><span aria-hidden="true">↓</span></a>
-          <a class="button ghost" href="#example"><span data-t="seeOutput">查看 1064→1176.8 nm 拉曼全链路实算</span><span aria-hidden="true">↗</span></a>
+          <a class="button ghost" href="#example"><span data-t="seeOutput">查看多级全链路实算示例</span><span aria-hidden="true">↗</span></a>
         </div>
       </div>
       <div class="telemetry-strip">
@@ -66,7 +69,7 @@
           <div class="telem-item"><strong lang="en">64</strong><span data-t="statSolvers">确定性物理求解器</span></div>
           <div class="telem-item"><strong lang="en">13</strong><span data-t="statTools">MCP / CLI 对称工具</span></div>
           <div class="telem-item"><strong lang="en">≤ 8×10⁻¹⁶</strong><span data-t="statPrecision">双精度解析基准精度</span></div>
-          <div class="telem-item"><strong lang="en">100%</strong><span data-t="statOffline">本地离线算力与验签</span></div>
+          <div class="telem-item"><strong lang="en">APACHE-2.0</strong><span data-t="statOffline">开源免费 · 本地离线</span></div>
         </div>
       </div>
     </section>
@@ -74,9 +77,9 @@
     <section class="showcase" id="example" aria-labelledby="example-title">
       <div class="wrap">
         <div class="sec-head">
-          <p class="sec-kicker" lang="en">FULL-CHAIN MISSION SAMPLE // 3 SECTIONS · 7 NODES · STIMULATED RAMAN 2D FIELD</p>
-          <h2 id="example-title" data-t="outputTitle">真实复杂全链路实算：1064 → 1176.8 nm KGW 受激拉曼激光</h2>
-          <p class="sec-sub" data-t="demoBody">由工具箱 beamweft_chain 一次端到端求解：Stage 01 1064 nm 主动调 Q 热腔（周期均功率 16 W）→ Stage 02 腔外模式匹配与 18 mm KGW 晶体 901 cm⁻¹ 受激拉曼转换（含声子热耗散）→ Stage 03 1176.82 nm Stokes 准直与接收面二维光斑分布。</p>
+          <p class="sec-kicker" lang="en">MULTI-STAGE EXAMPLE // ONE OF 64 GENERAL SOLVERS &amp; SYSTEMCHAIN DEMOS</p>
+          <h2 id="example-title" data-t="outputTitle">复杂多级全链路示例之一：热腔 → 非线性变频 → 二维光斑</h2>
+          <p class="sec-sub" data-t="demoBody">除任意单程光路、谐振腔稳区、薄膜镀膜、二维衍射与 M² 实测拟合外，工具箱的 beamweft_chain 也可串联多级整机。下图以 1064 → 1176.8 nm KGW 拉曼激光为例：Stage 01 主动调 Q 热腔 → Stage 02 腔外模式匹配与晶体受激拉曼转换 → Stage 03 准直与接收面二维光斑。</p>
         </div>
 
         <div class="wavelength-hud" aria-label="全链路通道读数">
@@ -130,7 +133,7 @@
               <p class="requirements" id="requirements"></p>
               <div class="first-run">
                 <h4 data-t="firstRun">接通后，直接向你的 Agent 下达真实任务</h4>
-                <blockquote id="prompt" data-t="prompt">用 BeamWeft 运行一个 1064 nm 主动调 Q 热腔 → KGW（901 cm⁻¹）受激拉曼 1176.8 nm Stokes 激光全链路系统，检查各段光斑半径与接收面二维光斑，导出 chain_overview.png 和可在桌面工作台继续编辑的 .beamweft 工程。</blockquote>
+                <blockquote id="prompt" data-t="prompt">用 BeamWeft 设计一个 1064 nm 折叠式热透镜谐振腔（热焦距 150–400 mm 扫描），检查 T/S 双轴稳定区与晶体处光斑演化，输出双底出版级光路图、稳区图和可在桌面工作台继续微调的 .beamweft 工程。</blockquote>
                 <button type="button" class="text-button" id="prompt-copy" data-t="copyPrompt">复制示例提问</button>
               </div>
             </section>
@@ -138,36 +141,37 @@
         </section>
 
         <aside id="license" aria-labelledby="license-title">
-          <p class="sec-kicker" lang="en">ENTITLEMENT // ED25519 OFFLINE</p>
-          <h2 id="license-title" data-t="licenseTitle">购买、试用与授权</h2>
+          <p class="sec-kicker" lang="en">OPEN SOURCE // APACHE-2.0</p>
+          <h2 id="license-title" data-t="licenseTitle">开源免费与技术交流</h2>
           <section class="license-card">
             <span class="corner tl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
             <h3 data-t="edition">BeamWeft AI 工具箱</h3>
-            <p class="license-lead" data-t="includes">64 项确定性激光与光学求解器、13 项 MCP/CLI 工具、内置暗/白双底出版级 SVG/PNG 可视化、零束缚 Skill 与 .beamweft 双向互通。</p>
+            <p class="license-lead" data-t="includes">按 Apache-2.0 协议完全免费开源：内置 64 项确定性激光与光学求解器、13 项 MCP/CLI 工具、暗/白双底出版级 SVG/PNG 可视化与 .beamweft 双向互通，安装后免激活直接运行。</p>
             <div class="fact"><span data-t="system">运行平台</span><strong>Windows 10 / 11 x64</strong></div>
-            <div class="fact"><span data-t="runtime">求解方式</span><strong data-t="local">纯本地离线 · 零数据上传</strong></div>
-            <div class="fact"><span data-t="solversLabel">内置能力</span><strong data-t="solversVal">64 求解器 · 13 工具 · 全链路</strong></div>
-            <div class="fact" id="price-row" hidden><span data-t="price">售价</span><strong id="price"></strong></div>
+            <div class="fact"><span data-t="runtime">求解方式</span><strong data-t="local">纯本地离线 · 免激活零上传</strong></div>
+            <div class="fact"><span data-t="solversLabel">开源协议</span><strong data-t="solversVal">Apache-2.0 · GitHub 开放源码</strong></div>
+            <div class="fact" id="price-row" hidden><span data-t="price">开源协议</span><strong id="price"></strong></div>
             <div id="access" hidden>
               <p id="access-note" aria-live="polite"></p>
+              <a id="download" class="button primary" download hidden><span data-t="download">免费下载安装包 (.pyz)</span><span aria-hidden="true">↓</span></a>
+              <a class="button ghost" href="https://github.com/Hewei603/BeamWeft-toolkit" target="_blank" rel="noreferrer"><span data-t="repo">查看 GitHub 开源源码</span><span aria-hidden="true">↗</span></a>
               <div id="wechat-direct" class="wechat-direct" hidden>
-                <p class="wechat-caption" data-t="wechatCaption">企业微信扫码购买 / 申请免费体验证</p>
+                <p class="wechat-caption" data-t="wechatCaption">技术交流、Bug 反馈与科研合作</p>
                 <div class="wecom-compact">
-                  <a class="wecom-qr-link" href="./assets/wecom-qr.png" target="_blank" rel="noreferrer" aria-label="查看高清企业微信二维码">
-                    <img src="./assets/wecom-qr.png" alt="Tundrak BeamWeft 企业微信联系二维码" width="118" height="118" loading="lazy">
+                  <a class="wecom-qr-link" href="./assets/wecom-qr.png" target="_blank" rel="noreferrer" aria-label="查看高清技术交流二维码">
+                    <img src="./assets/wecom-qr.png" alt="BeamWeft 技术交流与科研合作二维码" width="118" height="118" loading="lazy">
                   </a>
                   <div class="wecom-compact-info">
-                    <strong data-t="wecomOrg">Tundrak · BeamWeft</strong>
+                    <strong data-t="wecomOrg">BeamWeft 开源作者交流</strong>
                     <span data-t="wecomScan">微信 / 企业微信扫一扫</span>
                     <a class="wecom-email-link" href="mailto:contact@beamweft.com" lang="en">contact@beamweft.com</a>
-                    <button type="button" class="button ghost compact wechat-btn" id="email-copy" data-t="copyEmail">复制官方邮箱</button>
+                    <button type="button" class="button ghost compact wechat-btn" id="email-copy" data-t="copyEmail">复制联系邮箱</button>
                   </div>
                 </div>
-                <p class="wechat-tip" data-t="wechatTip">扫码或发邮件至 contact@beamweft.com 并附本机 BW1-... 设备码，即可获发免费体验证或离线 .beamlicense；套装导入一次双向解锁桌面与工具箱。</p>
+                <p class="wechat-tip" data-t="wechatTip">全部求解器已免费解锁。欢迎在 GitHub 提 Issue/PR，或扫码/发邮件探讨激光建模、实验对拍与科研合作。</p>
               </div>
-              <a id="download" class="button primary" download hidden><span data-t="download">下载安装包 (.pyz)</span><span aria-hidden="true">↓</span></a>
-              <a id="checkout" class="button primary" hidden><span data-t="checkout">前往购买</span><span aria-hidden="true">↗</span></a>
-              <button type="button" id="share" class="text-button" hidden data-t="share">复制产品页链接</button>
+              <a id="checkout" class="button primary" hidden><span data-t="checkout">前往 GitHub</span><span aria-hidden="true">↗</span></a>
+              <button type="button" id="share" class="text-button" hidden data-t="share">复制工具箱页面链接</button>
             </div>
           </section>
         </aside>

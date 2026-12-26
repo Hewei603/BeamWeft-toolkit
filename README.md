@@ -84,7 +84,7 @@
 
 ## Windows 一键安装（完全免费，无需激活）
 
-从 [GitHub Releases](https://github.com/Hewei603/BeamWeft/releases/latest) 或 [官网工具箱页](https://beamweft.com/skills/beamweft-agent-toolkit/) 下载 `BeamWeft-Agent.pyz`，运行一条命令即可完成隔离环境部署、MCP 握手基准自检与宿主配置写入：
+下载 [BeamWeft-Agent.pyz](https://github.com/Hewei603/BeamWeft/releases/download/v1.9.2/BeamWeft-Agent.pyz)（Toolkit 0.3.0，内置 BeamWeft 1.9.2 引擎）。可用[发布校验文件](https://github.com/Hewei603/BeamWeft/releases/download/v1.9.2/SHA256SUMS.txt)核对 SHA-256。请在 [官网工具箱页](https://beamweft.com/skills/beamweft-agent-toolkit/) 选择宿主，或在安装包所在目录执行对应命令。
 
 ```powershell
 py -3 .\BeamWeft-Agent.pyz --agent antigravity
