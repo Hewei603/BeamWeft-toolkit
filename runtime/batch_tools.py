@@ -77,10 +77,10 @@ _PRETTY_METRIC_MAP = {
     "m2_phase_screen": "Thermal Phase-Screen M²",
     "stability_half_trace": "Round-Trip Half-Trace (A+D)/2",
     "stability_equivalent_g_product": "Stability g₁g₂",
-    "peak_irradiance_two_way_kw_cm2": "Peak Irradiance (2-way, kW/cm²)",
-    "peak_irradiance_one_way_kw_cm2": "Peak Irradiance (1-way, kW/cm²)",
-    "circulating_power_two_way_w": "Circulating Power (2-way, W)",
-    "circulating_power_one_way_w": "Circulating Power (1-way, W)",
+    "peak_irradiance_two_way_kw_cm2": "Spatial Peak Irradiance (total, time-averaged, kW/cm²)",
+    "peak_irradiance_one_way_kw_cm2": "Spatial Peak Irradiance (1-way, time-averaged, kW/cm²)",
+    "circulating_power_two_way_w": "Circulating Power (total, time-averaged, W)",
+    "circulating_power_one_way_w": "Circulating Power (1-way, time-averaged, W)",
     "backward_power_at_oc_w": "Backward Power at OC (W)",
     "w_t_um": "Tangential Radius w_T (µm)",
     "w_s_um": "Sagittal Radius w_S (µm)",
@@ -554,40 +554,53 @@ def execute_matrix(
         study.inputs.model_validate(first_payload)
     except ValidationError as exc:
         raise format_validation_error(exc, study.inputs, spec.method, minimal_example_for(spec.method, study.inputs)) from None
-    unit_warnings = check_unit_warnings(first_payload)
+    rows_summary = []
+    warnings = {}
 
-    def eval_point(overrides: dict[str, Any]) -> tuple[str, dict[str, Any], str | None]:
+    def eval_point(overrides: dict[str, Any]) -> dict[str, Any]:
         payload = copy.deepcopy(spec.base_inputs)
         for field_path, val in overrides.items():
             _set_nested(payload, field_path, val)
+        row = {"coords": overrides}
+        point_warnings = check_unit_warnings(payload)
         try:
-            parsed = study.inputs.model_validate(payload)
-            res = study.compute(parsed)
+            res = study.compute(study.inputs.model_validate(payload))
+            values = {m: _extract_metric(res, m) for m in metric_paths}
+            row["status"] = res.get("status", "completed")
+            point_warnings.extend(res.get("warnings") or ())
+            for key in ("resolved_material", "temperature_evidence"):
+                if res.get(key):
+                    row[key] = res[key]
+            missing = [m for m, value in values.items() if value is None]
+            if missing and row["status"] in ("completed", "ok", "good"):
+                row["status"] = "partial"
+                point_warnings.append("Unavailable metrics: " + ", ".join(missing))
         except Exception as exc:
-            return "error", {m: None for m in metric_paths}, str(exc)
-        status = res.get("status", "completed") if isinstance(res, dict) else "completed"
-        extracted = {m: _extract_metric(res, m) if isinstance(res, dict) else None for m in metric_paths}
-        return status, extracted, None
+            row.update(status="error", error=str(exc))
+            values = {m: None for m in metric_paths}
+        if point_warnings:
+            row["warnings"] = point_warnings
+            for warning in point_warnings:
+                warnings.setdefault(str(warning), None)
+        rows_summary.append({**row, "metrics": values})
+        return values
 
-    rows_summary = []
     if len(spec.axes) == 1:
         a0 = spec.axes[0]
         matrices = {m: [] for m in metric_paths}
         for v0 in a0.values:
-            st, vals, err = eval_point({a0.field: v0})
+            vals = eval_point({a0.field: v0})
             for m in metric_paths:
                 matrices[m].append(vals[m])
-            rows_summary.append({"coords": {a0.field: v0}, "status": st, "metrics": vals, **({"error": err} if err else {})})
     else:
         a0, a1 = spec.axes
         matrices = {m: [] for m in metric_paths}
         for v0 in a0.values:
             row_map = {m: [] for m in metric_paths}
             for v1 in a1.values:
-                st, vals, err = eval_point({a0.field: v0, a1.field: v1})
+                vals = eval_point({a0.field: v0, a1.field: v1})
                 for m in metric_paths:
                     row_map[m].append(vals[m])
-                rows_summary.append({"coords": {a0.field: v0, a1.field: v1}, "status": st, "metrics": vals, **({"error": err} if err else {})})
             for m in metric_paths:
                 matrices[m].append(row_map[m])
 
@@ -637,6 +650,10 @@ def execute_matrix(
         f"{study.title} — {metric_labels[primary_metric]}" if len(panels) <= 1 else f"{study.title} Parameter Matrix"
     )
 
+    extrapolated = any(row.get("temperature_evidence", {}).get("warnings") for row in rows_summary)
+    if extrapolated:
+        chart_title += " (includes temperature extrapolation)"
+
     root = run_root_fn(output)
     run_id = uuid4().hex
     dest = root / f"matrix-{spec.method}-{run_id}"
@@ -664,6 +681,8 @@ def execute_matrix(
             for idx, panel in enumerate(panels):
                 slug = _slugify(panel["metric"].split(".")[-1])
                 single_title = f"{spec.title or study.title} — {panel['y_label']}"
+                if extrapolated:
+                    single_title += " (includes temperature extrapolation)"
                 single = _render_matplotlib_lines(
                     series=panel["series"], x_label=x_lbl, y_label=panel["y_label"], title=single_title, theme=theme
                 )
@@ -680,6 +699,8 @@ def execute_matrix(
         f"## {metric_labels[m]} (`{m}`)\n\n{tbl}" for m, tbl in markdown_tables.items()
     ]
     md_doc = f"# {chart_title}\n\n" + "\n\n".join(md_sections) + "\n"
+    if warnings:
+        md_doc += "\n## Warnings\n\n" + "".join(f"- {message}\n" for message in warnings)
     (dest / "summary.md").write_text(md_doc, encoding="utf-8")
     artifacts["summary_md"] = str(dest / "summary.md")
 
@@ -690,7 +711,7 @@ def execute_matrix(
         "engine_version": engine_version,
         "method": spec.method,
         "title": chart_title,
-        "status": "completed" if completed_count == len(rows_summary) else ("partial" if completed_count > 0 else "failed"),
+        "status": "completed" if completed_count == len(rows_summary) else ("partial" if any(r["status"] in ("partial", "completed", "ok", "good") for r in rows_summary) else "failed"),
         "total_points": len(rows_summary),
         "completed_points": completed_count,
         "axes": [{"field": ax.field, "label": ax.label or _pretty_metric_label(ax.field), "values": ax.values} for ax in spec.axes],
@@ -698,10 +719,10 @@ def execute_matrix(
         "metric_labels": metric_labels,
         "matrices": matrices,
         "markdown_tables": markdown_tables,
-        **({"warnings": unit_warnings} if unit_warnings else {}),
+        **({"warnings": list(warnings)} if warnings else {}),
         "artifacts": {**artifacts, "matrix_json": str(dest / "matrix.json")},
     }
-    save_json_fn({**payload_out, "rows": rows_summary}, dest / "matrix.json")
+    save_json_fn({**payload_out, "base_inputs": spec.base_inputs, "rows": rows_summary}, dest / "matrix.json")
     return json_clean_fn(payload_out)
 
 

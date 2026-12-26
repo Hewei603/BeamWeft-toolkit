@@ -542,11 +542,18 @@ def _replay_bundle(package, output, kind=None, scan_options=None):
         try:
             with Session(engine) as db:
                 records = db.query(GeneratedContent).filter_by(case_id=marker["case_id"]).order_by(GeneratedContent.id.desc())
-                def latest(*types):
-                    return records.filter(GeneratedContent.content_type.in_(types)).first()
-                project = latest("optical_project", "optical_snapshot")
-                chain = latest("system_chain")
-                study = latest("scientific_study")
+                def opening(key, *types):
+                    query = records.filter(GeneratedContent.content_type.in_(types))
+                    target = marker.get(key)
+                    if target is None:
+                        return query.first()
+                    record = query.filter_by(id=target).first()
+                    if record is None:
+                        raise ValueError(f"工程中找不到指定的打开记录 {key}={target}。")
+                    return record
+                project = opening("opening_revision_id", "optical_project", "optical_snapshot")
+                chain = opening("opening_chain_id", "system_chain")
+                study = opening("opening_study_id", "scientific_study")
                 if kind and kind.startswith("scan_"):
                     mode = kind[5:]
                     if scan_options is not None and project:
@@ -568,7 +575,8 @@ def _replay_bundle(package, output, kind=None, scan_options=None):
                     return execute_chain(chain.content["graph"], output, _context=context)
                 if study:
                     data = study.content
-                    return execute_study(data["definition"]["name"], data["inputs"], output, _context=context)
+                    return execute_study(data["definition"]["name"], data["inputs"], output,
+                                         _context=context, _reuse_inputs_from=study.id)
                 raise ValueError("工程不包含可复算的光路、全链路或分析记录。")
         finally:
             engine.dispose()
@@ -807,7 +815,7 @@ def _hot_cavity_project_from_study(method: str | None, inputs_data: dict | None,
     return None
 
 
-def execute_study(method, inputs, output=None, local_files=None, *, _context=None):
+def execute_study(method, inputs, output=None, local_files=None, *, _context=None, _reuse_inputs_from=None):
     _require_toolkit_license()
     reg = study_registry()
     if method not in reg:
@@ -849,7 +857,7 @@ def execute_study(method, inputs, output=None, local_files=None, *, _context=Non
             merged_files.setdefault(orig_field, val["path"].strip())
             payload.pop(orig_field, None)
     unit_warnings = check_unit_warnings(payload)
-    if not merged_files:
+    if not merged_files and _reuse_inputs_from is None:
         try:
             study.inputs.model_validate(payload)
         except ValidationError as exc:
@@ -879,7 +887,9 @@ def execute_study(method, inputs, output=None, local_files=None, *, _context=Non
                 session.commit()
                 case_id = case.id
             try:
-                result = run_study(engine, case_id, study, provider, payload)
+                # Replay through the engine's original bindings and material provenance.
+                result = run_study(engine, case_id, study, provider, payload if _reuse_inputs_from is None else {},
+                                   reuse_inputs_from=_reuse_inputs_from)
             except ValidationError as exc:
                 raise format_validation_error(exc, study.inputs, method, minimal_example_for(method, study.inputs)) from None
             if unit_warnings and isinstance(result, dict):
@@ -1047,6 +1057,8 @@ def execute_chain(graph, output=None, *, _context=None):
         "toolkit_version": TOOLKIT_VERSION,
         "engine_version": APP_VERSION,
         "title": submission.graph.title,
+        "chain_id": chain_id,
+        "chain_run_id": chain_run["id"],
         "status": chain_run.get("status"),
         "summary_outputs": summary_outputs,
         "incomplete_endpoints": chain_run.get("incomplete_endpoints", []),

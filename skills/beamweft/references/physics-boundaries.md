@@ -52,6 +52,10 @@ for an unfamiliar method; all input models use `extra="forbid"` and strict physi
    - Call `beamweft_materials("<name>", wavelength_nm)` before relying on refractive indices.
      Always check `in_range`; do not extrapolate past Sellmeier validity ranges without stating
      the caveat.
+   - For nonlinear crystals, check temperature_evidence and warnings. The −50 to 300 °C
+     interval is a general screening rule. An unknown material calibration range remains
+     unset. Treat out-of-range values as exploratory only and recompute the orientation
+     after changing temperature. Never promote a partial result to a verified output.
 6. **Pulse Amplifier & Q-Switch Validity Guards**:
    - `frantz_nodvik_amplifier` enforces short-pulse bounds (`τ_p <= 1%` of upper-state lifetime
      and `>= 10×` lower-state relaxation time).
@@ -59,17 +63,22 @@ for an unfamiliar method; all input models use `extra="forbid"` and strict physi
      step/tolerance refinement, energy balance (`< 1e-6`), and hold-off pre-lasing (`gh`).
 7. **Intracavity hard apertures (`intracavity_apertures` & `clear_aperture`)**:
    - `coupled_laser_scan` and `scan_saved_thermal_cavity` accept `intracavity_apertures: [{z_mm, diameter_mm, name}]`
-     to evaluate exact Fox–Li round-trip diffraction losses for `TEM00` ($\ell=0$), `TEM01*` ($\ell=1$, degenerate
+     to estimate Fox–Li round-trip diffraction losses for `TEM00` ($\ell=0$), `TEM01*` ($\ell=1$, degenerate
      with `HG10`/`HG01` in circular symmetry), and `TEM10` ($\ell=0$, 2nd radial mode) in an orthonormal
      generalized Laguerre–Gaussian basis with exact segment-by-segment Gouy phases (`row["aperture_mode_selection"]`).
    - By default (`apply_aperture_loss_to_power: false`), `aperture_mode_selection` is diagnostic and leaves
      the rate-equation passive loss unchanged; set `apply_aperture_loss_to_power: true` to fold
      `tem00_roundtrip_diffraction_loss` directly into the thermal-optical power balance (`1 - L_eff = (1 - L_pass)*(1 - L_ap)`).
-   - In `scan_saved_thermal_cavity`, element `clear_aperture` definitions are also applied in `resonant_m2`.
+   - Saved entrance apertures and axial stops share the same masks for diffraction loss, hot-mode M²
+     and optional power feedback. Coincident openings use the smallest diameter. The radial model uses
+     a centred inscribed circle for noncircular openings and rejects decentered stops. Check convergence
+     before using the loss or M². An unconverged loss blocks power feedback.
 8. **Hot-cavity probes (`probe_positions_mm`) & thermal misalignment**:
    - `coupled_laser_scan` and `scan_saved_thermal_cavity` support `probe_positions_mm` to report
-     exact converged `w_t/w_s`, one-way circulating power (`P_out / T_oc`), two-way standing-wave
-     incoherent power (`2 * P_oneway`), peak irradiance (`2 * P / (pi * w_t * w_s)`), and unambiguous beam widths:
+     Gaussian `w_t/w_s`, one-way circulating power (`P_out / T_oc`), two-way standing-wave
+     incoherent power (`2 * P_oneway`), spatial peak irradiance (`2 * P / (pi * w_t * w_s)`), and beam widths.
+     In a ring the total equals the one-way value. Q-switched powers and irradiances use cycle
+     averages (see `power_time_basis`). Pulse damage analysis requires separate intra-pulse data. Widths include
      `d90_encircled_um` (`= d90_um = sqrt(2 ln 10) * w`, 90% encircled energy diameter),
      `d_90pct_peak_um` (`= sqrt(-2 ln 0.90) * w`, full width at 90% peak irradiance, SP2 convention),
      `d_fwhm_um` (`= sqrt(2 ln 2) * w`), and `d_1e2_um` (`= 2 * w`).

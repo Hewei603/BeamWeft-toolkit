@@ -213,6 +213,64 @@ def example_model_for_chain():
 
 
 class Wave1ContractTest(unittest.TestCase):
+    def test_package_opens_selected_study_with_original_material_sources(self):
+        import beamweft as bw
+
+        engine, case_id = bw._case_session(None, "Thermal history", "custom")
+        self.addCleanup(engine.dispose)
+        study, provider = bw.study_registry()["coupled_laser_scan"]
+        args = dict(operation="cw", pump_powers_w=[12.], medium_preset="Yb:YAG")
+        first = bw.run_study(engine, case_id, study, provider, args)
+        bw.run_study(engine, case_id, study, provider, {**args, "medium_preset": "Nd:YAG"})
+        with tempfile.TemporaryDirectory() as directory:
+            bundle = Path(directory) / "history.beamweft"
+            with bw.Session(engine) as db:
+                bw.write_package(db, db.get(bw.ExperimentCase, case_id), bundle, bw.Principal("test", "user"),
+                                 opening_study_id=first["study_record"]["id"])
+            replay = bw.calculate(bundle, directory)["result"]
+            self.assertEqual(replay["medium_preset"], "Yb:YAG")
+            self.assertEqual(replay["resolved_material"], first["resolved_material"])
+            self.assertEqual(replay["medium_preset_applied"]["fields_overridden"], [])
+
+    def test_crystal_temperature_guard_survives_matrix_and_reopening(self):
+        import beamweft as bw
+
+        with tempfile.TemporaryDirectory() as directory:
+            method = "crystal_directional_conversion"
+            setup = {"material":"ktp", "first_nm":1064}
+            trial = bw.execute_study(method, {**setup, "temperature_c":315}, directory)
+            replay = bw.calculate(trial["artifacts"]["project"], directory)
+            for run in (trial, replay):
+                self.assertEqual(run["status"], "partial")
+                self.assertTrue(run["result"]["warnings"])
+                self.assertIsNone(run["result"]["temperature_evidence"]["calibration_range_c"])
+            mx = bw.run_matrix(method=method, base_inputs=setup,
+                               axes=[{"field":"temperature_c", "values":[25, 315]}],
+                               metrics=["converted_power_w"], output=directory)
+            self.assertEqual(mx["status"], "partial")
+            self.assertEqual(mx["completed_points"], 1)
+            self.assertIn("extrapolation", mx["title"])
+            data = json.loads(Path(mx["artifacts"]["matrix_json"]).read_text(encoding="utf-8"))
+            self.assertFalse(data["rows"][0]["temperature_evidence"]["warnings"])
+            self.assertEqual(data["rows"][1]["temperature_evidence"]["evaluated_c"], 315)
+            self.assertEqual(data["rows"][1]["warnings"], trial["result"]["warnings"])
+
+    def test_matrix_preserves_material_and_does_not_pass_missing_readings(self):
+        import beamweft as bw
+
+        with tempfile.TemporaryDirectory() as directory:
+            mx = bw.run_matrix(method="coupled_laser_scan",
+                               base_inputs={"medium_preset": "Nd:YLF", "operation": "cw"},
+                               axes=[{"field": "pump_powers_w", "values": [[0.], [15.]]}],
+                               metrics=["rows.0.output_m2"], output=directory)
+            archive = json.loads(Path(mx["artifacts"]["matrix_json"]).read_text(encoding="utf-8"))
+            self.assertEqual(mx["status"], "partial")
+            self.assertEqual(archive["base_inputs"]["medium_preset"], "Nd:YLF")
+            self.assertEqual(archive["rows"][0]["status"], "partial")
+            self.assertIn("rows.0.output_m2", str(mx["warnings"]))
+            self.assertIn("constants_used", archive["rows"][1]["resolved_material"])
+
+
     def test_all_registered_studies_have_valid_and_runnable_minimal_examples(self):
         runtime_dir = str(Path(__file__).resolve().parent)
         if runtime_dir not in sys.path:
@@ -403,7 +461,7 @@ class Wave1ContractTest(unittest.TestCase):
             )
             self.assertEqual(
                 mx["metric_labels"]["rows.0.probes.0.peak_irradiance_two_way_kw_cm2"],
-                "Peak Irradiance (2-way, kW/cm²)",
+                "Spatial Peak Irradiance (total, time-averaged, kW/cm²)",
             )
             self.assertEqual(mx["metric_labels"]["rows.0.output_m2"], "Beam Quality M²")
             self.assertIn("chart_0_png", mx["artifacts"])
