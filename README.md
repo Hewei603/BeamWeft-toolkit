@@ -5,7 +5,7 @@
 
 **开源免费（Apache-2.0）：将 BeamWeft 完整的 64 项确定性光学与激光系统仿真求解器、内置出版级光学可视化模块，以及 `.beamweft` 工程导出能力封装为标准 MCP + Skill + CLI 工具包，零激活一键接入任意 Agent IDE（Antigravity、Codex、Claude Code、WorkBuddy、TRAE、DeepSeek Harness 等）。**
 
-> **配套桌面全栈工作台**：[Hewei603/BeamWeft](https://github.com/Hewei603/BeamWeft) · **独立数值基准**：[Hewei603/beamweft-benchmarks](https://github.com/Hewei603/beamweft-benchmarks)  
+> **配套桌面全栈工作台**：[Tundracally/BeamWeft](https://github.com/Tundracally/BeamWeft) · **独立数值基准**：[Tundracally/beamweft-benchmarks](https://github.com/Tundracally/beamweft-benchmarks)<br>
 > 两个模式共享同一套确定性物理内核与 `.beamweft` 工程格式——用户既可以在桌面工作台手工搭光路，也可以把任务文件直接交给装有本 Toolkit 的宿主 Agent 自主求解与出图，再把生成的 `project.beamweft` 拖回桌面端微调。
 
 ---
@@ -84,7 +84,7 @@
 
 ## Windows 一键安装（完全免费，无需激活）
 
-下载 [BeamWeft-Agent.pyz](https://github.com/Hewei603/BeamWeft/releases/download/v1.9.2/BeamWeft-Agent.pyz)（Toolkit 0.3.0，内置 BeamWeft 1.9.2 引擎）。可用[发布校验文件](https://github.com/Hewei603/BeamWeft/releases/download/v1.9.2/SHA256SUMS.txt)核对 SHA-256。请在 [官网工具箱页](https://beamweft.com/skills/beamweft-agent-toolkit/) 选择宿主，或在安装包所在目录执行对应命令。
+下载 [BeamWeft-Agent.pyz](https://github.com/Tundracally/BeamWeft/releases/download/v1.9.2/BeamWeft-Agent.pyz)（Toolkit 0.3.0，内置 BeamWeft 1.9.2 引擎）。可用[发布校验文件](https://github.com/Tundracally/BeamWeft/releases/download/v1.9.2/SHA256SUMS.txt)核对 SHA-256。请在 [官网工具箱页](https://beamweft.com/skills/beamweft-agent-toolkit/) 选择宿主，或在安装包所在目录执行对应命令。
 
 ```powershell
 py -3 .\BeamWeft-Agent.pyz --agent antigravity
@@ -103,7 +103,7 @@ py -3 .\BeamWeft-Agent.pyz --agent antigravity
 
 ## 源码开发、测试与打包
 
-需配合 [BeamWeft 主仓库](https://github.com/Hewei603/BeamWeft) 作为共享确定性引擎源码（默认自动查找同级目录 `../workbench` 或通过 `--engine-source` 指定）：
+需配合 [BeamWeft 主仓库](https://github.com/Tundracally/BeamWeft) 作为共享确定性引擎源码（默认自动查找同级目录 `../workbench` 或通过 `--engine-source` 指定）：
 
 ```powershell
 # 1. 运行全量 13 工具 MCP + 可视化 XML 校验测试
