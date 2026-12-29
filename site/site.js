@@ -4,17 +4,17 @@ const byId = id => document.getElementById(id);
 const english = {
   setup: 'Deployment', output: 'Chain example', outputTitle: 'Multi-Stage Example: Hot Cavity → Nonlinear Conversion → 2D Receiver Spot',
   license: 'Open Source', title: 'GENERAL-PURPOSE LASER & OPTICAL PHYSICS FOR YOUR AI AGENT.',
-  lead: 'Drop specs, datasheets, spreadsheets and beam images into a folder. Your Agent orchestrates 64 deterministic solvers across arbitrary single-pass optics, resonators & thermal lensing, laser dynamics, general crystal nonlinear optics, ultrafast dispersion, TMM coatings, 2D Fresnel diffraction and measured M² fitting — exporting publication schematics and editable .beamweft projects under Apache-2.0.',
+  lead: 'Drop specs, datasheets, spreadsheets and beam images into a folder. Your Agent orchestrates 65 deterministic solvers across arbitrary single-pass optics, resonators & thermal lensing, laser dynamics, general crystal nonlinear optics, ultrafast dispersion, TMM coatings, 2D Fresnel diffraction and measured M² fitting — exporting publication schematics and editable .beamweft projects under Apache-2.0.',
   choose: 'Connect my Agent', seeOutput: 'Inspect a multi-stage chain example', loading: 'Loading release details…', retry: 'Try again',
   statSolvers: 'Deterministic physics solvers', statTools: 'Symmetric MCP / CLI tools', statPrecision: 'Double-precision analytic accuracy', statOffline: 'Open-source & 100% local offline',
   hudPump: 'Active Q-Switch Cavity · 16.0 W avg', hudRaman: '18 mm Nm-cut · 2f–2f Mode-Match f=42 mm', hudStokes: '1st-Order Stokes · 98.1 µJ (0.1 W seed)', hudSpot: 'Detector w = 620.7 µm · Peak 29.2 kW',
   copyAgent: 'Copy prompt for Agent', copyCommand: 'Copy command', firstRun: 'Run a real mission right after setup',
   prompt: 'Use BeamWeft to design a folded 1064 nm thermal-lensing resonator across f_th = 150–400 mm, inspect T/S stability zones and crystal mode size, and export publication layout/stability figures plus an editable .beamweft project.',
   copyPrompt: 'Copy sample request', licenseTitle: 'Open Source & Community', edition: 'BeamWeft Agent Toolkit',
-  includes: 'Free & open-source under Apache-2.0: 64 deterministic laser & optical solvers, 13 MCP/CLI tools, built-in dark/light SVG/PNG visualizer, zero-prescription Skill and .beamweft project export. Unlocked out of the box.',
+  includes: 'Free & open-source under Apache-2.0: 65 deterministic laser & optical solvers, 12 MCP/CLI tools, built-in dark/light SVG/PNG visualizer, zero-prescription Skill and .beamweft project export. Unlocked out of the box.',
   system: 'Platform', runtime: 'Execution', local: '100% local offline · No activation', solversLabel: 'License', solversVal: 'Apache-2.0 · Open Source on GitHub', price: 'License',
   wechatCaption: 'Technical discussion, bug reports & academic collaboration', wecomOrg: 'BeamWeft Open-Source Author', wecomScan: 'Scan with WeChat / WeCom', copyEmail: 'Copy email',
-  wechatTip: 'All 64 solvers are unlocked for free. Open a GitHub issue/PR, or scan WeCom / email contact@beamweft.com for technical feedback and research collaboration.',
+  wechatTip: 'All 65 solvers are unlocked for free. Open a GitHub issue/PR, or scan WeCom / email contact@beamweft.com for technical feedback and research collaboration.',
   download: 'Download free installer (.pyz)', repo: 'View source on GitHub', checkout: 'Open GitHub', share: 'Copy toolkit page link',
   demoBody: 'Beyond arbitrary single-pass trains, resonators, TMM coatings, 2D diffraction and M² fitting, beamweft_chain also compiles end-to-end multi-stage lasers. Shown here as one example: a 1064 → 1176.8 nm KGW Raman chain (hot Q-switched cavity → mode-matching & Raman stage → collimated 2D receiver spot).',
   scope: 'Generated at 200 DPI by built-in visualizer.py · Zero manual stitching · Editable .beamweft exported', viewFull: 'Open full-res ↗', model: 'Download Raman chain JSON', plot: 'Download full-chain SVG', baseJson: 'Single-stage baseline',
@@ -42,8 +42,8 @@ const nameOf = host => host.id === 'generic' ? say('其他 Agent', 'Other agent'
 
 const hostInstructions = {
   antigravity: {
-    auto: ['安装器会自动合并 ~/.gemini/config/mcp_config.json 并把 Skill 安装到 ~/.agents/skills/beamweft/。安装完成后新开对话即可调用全部 13 项工具。',
-      'The installer merges ~/.gemini/config/mcp_config.json and installs the Skill into ~/.agents/skills/beamweft/. Start a new conversation to use all 13 tools.'],
+    auto: ['安装器会自动合并 ~/.gemini/config/mcp_config.json 并把 Skill 安装到 ~/.agents/skills/beamweft/。安装完成后新开对话即可调用全部 12 项工具。',
+      'The installer merges ~/.gemini/config/mcp_config.json and installs the Skill into ~/.agents/skills/beamweft/. Start a new conversation to use all 12 tools.'],
   },
   workbuddy: {
     auto: ['安装器会将 BeamWeft 加入当前用户的 WorkBuddy 配置。请在 WorkBuddy 的连接器中查看启用状态。',
@@ -170,8 +170,8 @@ function showAccess() {
   byId('wechat-direct').hidden = Boolean(checkout);
   byId('share').hidden = !shareableProductUrl();
   byId('access-note').textContent = say(
-    '开源免激活版（Apache-2.0）：运行左侧一键命令或直接下载 .pyz 安装后，全部 64 项求解器与 13 项 MCP/CLI 工具即可本地离线使用。',
-    'Open-source unlocked release (Apache-2.0): run the one-line setup command or download .pyz to unlock all 64 solvers and 13 MCP/CLI tools offline with no activation.'
+    '开源免激活版（Apache-2.0）：运行左侧一键命令或直接下载 .pyz 安装后，全部 65 项求解器与 12 项 MCP/CLI 工具即可本地离线使用。',
+    'Open-source unlocked release (Apache-2.0): run the one-line setup command or download .pyz to unlock all 65 solvers and 12 MCP/CLI tools offline with no activation.'
   );
 }
 

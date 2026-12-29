@@ -1,25 +1,18 @@
-# BeamWeft Agent Toolkit 0.3.1
+# BeamWeft Agent Toolkit 0.3.2
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Website](https://img.shields.io/badge/Website-beamweft.com-0ea5e9.svg)](https://beamweft.com/skills/beamweft-agent-toolkit/)
 
-**开源免费（Apache-2.0）：将 BeamWeft 完整的 65 项确定性光学与激光系统仿真求解器、内置出版级光学可视化模块，以及 `.beamweft` 工程导出能力封装为标准 MCP + Skill + CLI 工具包，零激活一键接入任意 Agent IDE（Antigravity、Codex、Claude Code、WorkBuddy、TRAE、DeepSeek Harness 等）。**
+通过本地 MCP 或命令行，让 Codex、Claude Code、DeepSeek Harness 等宿主调用 BeamWeft 2.0.0 的 65 项光学与激光物理研究方法。可以从一段光路开始，检查谐振腔的稳定性，也可以串联多个计算阶段，保存数据、图件和可编辑的 `.beamweft` 工程。
 
-> **配套桌面全栈工作台**：[Tundracally/BeamWeft](https://github.com/Tundracally/BeamWeft) · **独立数值基准**：[Tundracally/beamweft-benchmarks](https://github.com/Tundracally/beamweft-benchmarks)<br>
-> 两个模式共享同一套确定性物理内核与 `.beamweft` 工程格式——用户既可以在桌面工作台手工搭光路，也可以把任务文件直接交给装有本 Toolkit 的宿主 Agent 自主求解与出图，再把生成的 `project.beamweft` 拖回桌面端微调。
+[安装说明](#windows-一键安装完全免费无需激活) · [桌面工作台与 Weft Agent](https://github.com/Tundracally/BeamWeft) · [数值基准](https://github.com/Tundracally/beamweft-benchmarks)
 
----
+## 选择工作方式
 
-## 设计理念：聊天框即唯一入口
+- **在外部助手中工作**　安装此工具箱，把器件规格、测量表和实验目标提供给宿主。助手可以查询材料参数、调用求解器、扫描候选设计，再把 `project.beamweft` 交给你在桌面端继续编辑。
+- **在光学工作台中工作**　打开 BeamWeft 桌面端，可手动编辑 2D 光路、查看 3D 实验台，或在右侧 Weft Agent 中基于项目文件开展计算。桌面端内置助手无需单独安装此工具箱。
 
-图形界面再完善，也天然受限于菜单与固定流程。许多激光与光学任务的真实起点是一堆杂乱资料——导师/客户的任务说明、器件手册 PDF、库存 Excel、功率曲线 CSV、相机光斑截图。
-
-安装 BeamWeft Agent Toolkit 后：
-1. **零强制流程**：Skill 只向宿主 Agent 说明工具边界与关键光学物理约束，不写死步骤；
-2. **宿主 Agent 自主编排**：用户把资料放进文件夹并在聊天框说明目标，Agent 自主解析需求、查材料色散、检索求解器 Schema、反复迭代计算并交叉验算；
-3. **确定性数值与可复核交付**：所有光学数值均由本地 Python/NumPy/SciPy 确定性引擎算出，自动沉淀原始 JSON 回执、出版级 SVG/PNG 图件，以及可在 BeamWeft 桌面工作台直接打开编辑的 `project.beamweft`。
-
----
+物理计算在本机执行。宿主如何读取文件、如何向模型发送内容，取决于宿主与模型的配置。
 
 ## 核心组成与架构
 
@@ -35,7 +28,7 @@
 
 ---
 
-## 12 项工具清单（MCP 与 CLI 完整对称）
+## 12 项 MCP 工具与对应的 CLI 命令
 
 | MCP 工具 | CLI 等价命令 | 功能与自动可视化产物 |
 |---|---|---|
@@ -49,7 +42,7 @@
 | `beamweft_chain` | `chain <graph.json\|-> [--output DIR]` | 执行多段全链路 `SystemChain`（`LayoutNode` + `StudyNode` + `ChainEdge` + `PhysicalLink` + 2D 空间快照）；自动导出 `chain_layout.svg`、`chain_profile.svg`、`receiver-*.svg`/`.png` 与 `project.beamweft` |
 | `beamweft_render` | `render <dir\|json> [--kind K] [--theme light\|dark]` | 对任意已保存的运行目录或 JSON 产物重新渲染出版级 SVG/PNG（含 `overview` 综合总图），支持切换 `light`（论文/报告）与 `dark`（工作台/PPT）双主题及自定义标题 |
 | `beamweft_example` | `example [--output DIR]` | 运行内置高斯薄透镜基准校验并导出示例图件 |
-| `beamweft_inspect_package` | `--inspect-package FILE.beamweft [--extract-to DIR]` | 读取桌面端或工具箱保存的 `.beamweft` 工程修订、整机链、研究与附件 |
+| `beamweft_inspect_package` | `inspect-package FILE.beamweft [--extract-to DIR]` | 读取桌面端或工具箱保存的 `.beamweft` 工程修订、整机链、研究与附件 |
 | `beamweft_matrix` | `matrix <spec.json> [--output DIR]` | 一维或二维批量扫参，导出数值矩阵、Markdown 表格与可用曲线图。 |
 
 ---
@@ -83,7 +76,7 @@
 
 ## Windows 一键安装（完全免费，无需激活）
 
-下载 [BeamWeft-Agent.pyz](https://github.com/Tundracally/BeamWeft/releases/download/v1.9.9/BeamWeft-Agent.pyz)（Toolkit 0.3.1，内置 BeamWeft 1.9.9 引擎）。可用[发布校验文件](https://github.com/Tundracally/BeamWeft/releases/download/v1.9.9/SHA256SUMS.txt)核对 SHA-256。请在 [官网工具箱页](https://beamweft.com/skills/beamweft-agent-toolkit/) 选择宿主，或在安装包所在目录执行对应命令。
+下载 [BeamWeft-Agent.pyz](https://github.com/Tundracally/BeamWeft/releases/download/beamweft-v2.0.0/BeamWeft-Agent.pyz)（Toolkit 0.3.2，内置 BeamWeft 2.0.0 引擎）。可用[发布校验文件](https://github.com/Tundracally/BeamWeft/releases/download/beamweft-v2.0.0/SHA256SUMS.txt)核对 SHA-256。请在 [官网工具箱页](https://beamweft.com/skills/beamweft-agent-toolkit/) 选择宿主，或在安装包所在目录执行对应命令。
 
 ```powershell
 py -3 .\BeamWeft-Agent.pyz --agent antigravity
@@ -102,7 +95,7 @@ py -3 .\BeamWeft-Agent.pyz --agent antigravity
 
 ## 源码开发、测试与打包
 
-需配合 [BeamWeft 主仓库](https://github.com/Tundracally/BeamWeft) 作为共享确定性引擎源码（默认自动查找同级目录 `../workbench` 或通过 `--engine-source` 指定）：
+需配合 [BeamWeft 主仓库](https://github.com/Tundracally/BeamWeft) 作为共享确定性引擎源码（默认查找同级目录 `../workbench`，也可用 `--engine-source` 指定）。
 
 ```powershell
 # 1. 运行全量 12 工具 MCP + 可视化 XML 校验测试
@@ -138,6 +131,6 @@ BeamWeft-toolkit/
 ├── distribute.py            # 分发清单与网站包生成器
 ├── install-agent.ps1        # Windows 引导安装脚本
 ├── LICENSE / NOTICE         # Apache-2.0 开源协议
-├── VERSION                  # 当前版本：0.3.1
+├── VERSION                  # 当前版本：0.3.2
 └── README.md
 ```
