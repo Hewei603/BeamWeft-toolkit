@@ -15,6 +15,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+# Some stdio hosts start MCP servers with a minimal environment. Avoid
+# allocating a full machine's OpenBLAS worker pool before the first request.
+if __name__ == "__main__" and sys.argv[1:] == ["mcp"]:
+    if not any(key in os.environ for key in (
+        "OPENBLAS_NUM_THREADS", "OPENBLAS_DEFAULT_NUM_THREADS", "GOTO_NUM_THREADS", "OMP_NUM_THREADS",
+    )):
+        os.environ["OPENBLAS_NUM_THREADS"] = "1"
+
 # Isolate this standalone process from the desktop library and its provider settings.
 KIT_ROOT = Path(__file__).resolve().parents[1]
 ENGINE = KIT_ROOT / "engine"
@@ -45,6 +53,8 @@ from pydantic import ValidationError
 from schema_helpers import (
     check_unit_warnings,
     compact_model_fields,
+    parse_input_json,
+    unique_fields,
     format_validation_error,
     minimal_example_for,
     suggest_close_names,
@@ -815,6 +825,11 @@ def _hot_cavity_project_from_study(method: str | None, inputs_data: dict | None,
     return None
 
 
+def _inputs_digest(inputs):
+    canonical = json.dumps(inputs, sort_keys=True, ensure_ascii=False, allow_nan=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def execute_study(method, inputs, output=None, local_files=None, *, _context=None, _reuse_inputs_from=None):
     _require_toolkit_license()
     reg = study_registry()
@@ -822,7 +837,9 @@ def execute_study(method, inputs, output=None, local_files=None, *, _context=Non
         close = suggest_close_names(str(method), sorted(reg), limit=8)
         raise ValueError(f"Unknown study method '{method}'. Use beamweft_catalog to list methods. Close matches: {close}")
     study, provider = reg[method]
-    payload = dict(inputs or {})
+    if not isinstance(inputs, dict):
+        raise ValueError("Study inputs must be a JSON object. Use {} for an explicit default run.")
+    payload = dict(inputs)
     if method == "analyze_cavity_misalignment" and payload.get("from_thermal_run"):
         run_ref = resolve_run_source(str(payload.pop("from_thermal_run")))
         run_dir = run_ref if run_ref.is_dir() else run_ref.parent
@@ -830,22 +847,39 @@ def execute_study(method, inputs, output=None, local_files=None, *, _context=Non
         inp_p = run_dir / "inputs.json"
         if not res_p.is_file():
             raise ValueError(f"from_thermal_run result not found: {res_p}")
-        saved_res = json.loads(res_p.read_text(encoding="utf-8-sig"))
+        if not inp_p.is_file():
+            raise ValueError(f"Missing thermal inputs: {inp_p}. Re-run the source study.")
+        saved_res = parse_input_json(res_p.read_text(encoding="utf-8-sig"))
+        saved_inp = parse_input_json(inp_p.read_text(encoding="utf-8-sig"))
+        record = saved_res.get("study_record") or {}
+        if record.get("toolkit_inputs_sha256") and record["toolkit_inputs_sha256"] != _inputs_digest(saved_inp):
+            raise ValueError("Thermal inputs do not match the saved result. Re-run the source study.")
         rows = saved_res.get("rows") or []
-        pidx = int(payload.get("thermal_pump_index", 0))
-        if pidx >= len(rows):
-            raise ValueError(f"thermal_pump_index={pidx} out of range for thermal run ({len(rows)} rows).")
-        f_th = rows[pidx].get("thermal_focal_mm")
-        saved_inp = json.loads(inp_p.read_text(encoding="utf-8-sig")) if inp_p.is_file() else {}
-        if "layout" in saved_inp and "gain_uid" in saved_inp:
-            payload.setdefault("system", saved_inp["layout"]["system"])
-            payload.setdefault("gain_uid", saved_inp["gain_uid"])
-            payload["thermal_focal_mm"] = f_th
+        pidx = payload.get("thermal_pump_index", 0)
+        if type(pidx) is not int or not 0 <= pidx < len(rows):
+            raise ValueError(f"Invalid thermal_pump_index={pidx} for thermal run ({len(rows)} rows).")
+        row = rows[pidx]
+        if row.get("status") != "ok" or row.get("converged") is False:
+            raise ValueError(f"Thermal row {pidx} did not converge: {row.get('status')}.")
+        f_th = row.get("thermal_focal_mm")
+        if f_th is None and row.get("thermal_power_dioptres") == 0:
+            pass  # A converged zero-heat solution has no thermal lens.
+        elif type(f_th) not in (int, float) or not math.isfinite(f_th) or f_th == 0:
+            raise ValueError(f"Missing or invalid thermal focal length for row {pidx}.")
+        if any(payload.get(key) is not None for key in ("system", "thermal_cavity", "thermal_focal_mm", "gain_uid")):
+            raise ValueError("from_thermal_run cannot be combined with another cavity or thermal lens.")
+        method_name = "scan_saved_thermal_cavity" if "layout" in saved_inp else "coupled_laser_scan"
+        if record.get("name", method_name) != method_name:
+            raise ValueError("Expected matching coupled_laser_scan or scan_saved_thermal_cavity inputs and result.")
+        cfg = reg[method_name][0].inputs.model_validate(saved_inp)
+        pumps = (cfg.conditions if method_name == "scan_saved_thermal_cavity" else cfg).pump_powers_w
+        if pidx >= len(pumps) or row.get("pump_w") != pumps[pidx]:
+            raise ValueError(f"Thermal pump power mismatch at row {pidx}.")
+        if method_name == "scan_saved_thermal_cavity":
+            payload.update(system=saved_inp["layout"]["system"], gain_uid=cfg.gain_uid, thermal_focal_mm=f_th)
         else:
-            from app.workbench.thermo_laser_study import CoupledLaserScan
             from app.physics.misalignment import _build_hot_cavity_from_scan
-            scan_cfg = CoupledLaserScan.model_validate(saved_inp)
-            payload.setdefault("system", _build_hot_cavity_from_scan(scan_cfg, f_th).model_dump(mode="json"))
+            payload["system"] = _build_hot_cavity_from_scan(cfg, f_th).model_dump(mode="json")
     merged_files = dict(local_files or {})
     # Auto-promote plain string file paths (or {"path": "..."}) passed to OriginalFile fields.
     for orig_field in study.original_inputs:
@@ -911,6 +945,8 @@ def execute_study(method, inputs, output=None, local_files=None, *, _context=Non
         finally:
             if _context is None:
                 engine.dispose()
+        if method in {"coupled_laser_scan", "scan_saved_thermal_cavity"}:
+            result["study_record"]["toolkit_inputs_sha256"] = _inputs_digest(payload)
         save_json(payload, folder / "inputs.json")
         save_json(result, folder / "result.json")
         artifacts = {"project": "project.beamweft", "inputs": "inputs.json", "result": "result.json"}
@@ -1050,6 +1086,7 @@ def execute_chain(graph, output=None, *, _context=None):
         spatial_compact = {
             "status": spatial_raw.get("status"),
             "receivers": recs,
+            "issues": spatial_raw.get("issues") or [],
             "note": "Full spatial grids and traces saved in run.json and receiver-*.json",
         }
     return _json_clean({
@@ -1086,6 +1123,11 @@ def run_matrix(
     _require_toolkit_license()
     if spec is not None:
         data = _load_json_arg(spec, "study_matrix")
+        if not isinstance(data, dict):
+            raise ValueError("Expected a study matrix object.")
+        unknown = set(data) - StudyMatrixSpec.model_fields.keys()
+        if unknown:
+            raise ValueError(f"Unknown matrix fields: {sorted(unknown)}")
         method = method or data.get("method")
         base_inputs = base_inputs if base_inputs is not None else data.get("base_inputs", {})
         axes = axes if axes is not None else data.get("axes")
@@ -1096,7 +1138,7 @@ def run_matrix(
         y_labels = y_labels if y_labels is not None else data.get("y_labels")
     return execute_matrix(
         method=method or "",
-        base_inputs=base_inputs or {},
+        base_inputs={} if base_inputs is None else base_inputs,
         axes=axes,
         metrics=metrics,
         title=title,
@@ -1155,11 +1197,11 @@ def render_artifacts(source, kind="auto", theme="light", title=None, output=None
 
     def read_if(name):
         p = base_dir / name
-        return json.loads(p.read_text(encoding="utf-8-sig")) if p.is_file() else None
+        return parse_input_json(p.read_text(encoding="utf-8-sig")) if p.is_file() else None
 
     run_manifest_names = {"model.json", "result.json", "scan.json", "chain.json", "run.json"}
     if src.is_file() and src.name not in run_manifest_names:
-        data = json.loads(src.read_text(encoding="utf-8-sig"))
+        data = parse_input_json(src.read_text(encoding="utf-8-sig"))
         stem = src.stem
         if kind_key in {"auto", "intensity_2d"}:
             rendered = render_intensity_2d(data, title=title or stem, theme=theme_key)
@@ -1494,13 +1536,18 @@ def _load_json_arg(path_or_dash, kind=None):
         return path_or_dash
     raw = str(path_or_dash).strip()
     if raw == "-":
-        return json.loads(sys.stdin.read())
+        return parse_input_json(sys.stdin.read())
     if raw.startswith("{") or raw.startswith("["):
         try:
-            return json.loads(raw)
+            return parse_input_json(raw)
         except json.JSONDecodeError:
             try:
-                parsed = ast.literal_eval(raw)
+                tree = ast.parse(raw, mode="eval")
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Dict):
+                        unique_fields((ast.literal_eval(key), None) for key in node.keys)
+                parsed = ast.literal_eval(tree)
+                json.dumps(parsed, allow_nan=False)
                 if isinstance(parsed, (dict, list)):
                     return parsed
             except Exception:
@@ -1522,7 +1569,7 @@ def _load_json_arg(path_or_dash, kind=None):
         if kind in {None, "project"} and info["optical_projects"]:
             return info["optical_projects"][-1]["project"]
         raise ValueError(f"工程中没有可执行的 {kind} 记录。")
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+    return parse_input_json(path.read_text(encoding="utf-8-sig"))
 
 
 

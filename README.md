@@ -1,9 +1,9 @@
-# BeamWeft Agent Toolkit 0.3.0
+# BeamWeft Agent Toolkit 0.3.1
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Website](https://img.shields.io/badge/Website-beamweft.com-0ea5e9.svg)](https://beamweft.com/skills/beamweft-agent-toolkit/)
 
-**开源免费（Apache-2.0）：将 BeamWeft 完整的 64 项确定性光学与激光系统仿真求解器、内置出版级光学可视化模块，以及 `.beamweft` 工程导出能力封装为标准 MCP + Skill + CLI 工具包，零激活一键接入任意 Agent IDE（Antigravity、Codex、Claude Code、WorkBuddy、TRAE、DeepSeek Harness 等）。**
+**开源免费（Apache-2.0）：将 BeamWeft 完整的 65 项确定性光学与激光系统仿真求解器、内置出版级光学可视化模块，以及 `.beamweft` 工程导出能力封装为标准 MCP + Skill + CLI 工具包，零激活一键接入任意 Agent IDE（Antigravity、Codex、Claude Code、WorkBuddy、TRAE、DeepSeek Harness 等）。**
 
 > **配套桌面全栈工作台**：[Tundracally/BeamWeft](https://github.com/Tundracally/BeamWeft) · **独立数值基准**：[Tundracally/beamweft-benchmarks](https://github.com/Tundracally/beamweft-benchmarks)<br>
 > 两个模式共享同一套确定性物理内核与 `.beamweft` 工程格式——用户既可以在桌面工作台手工搭光路，也可以把任务文件直接交给装有本 Toolkit 的宿主 Agent 自主求解与出图，再把生成的 `project.beamweft` 拖回桌面端微调。
@@ -26,32 +26,31 @@
 ```text
 宿主 Agent IDE (Antigravity / Codex / Claude Code / WorkBuddy / TRAE / DeepSeek ...)
   ├── Skill (skills/beamweft/SKILL.md + references/physics-boundaries.md)
-  │     └── 声明 13 项工具边界与物理建模注意事项（零脚本式硬性流程）
+  │     └── 声明 12 项工具边界与物理建模注意事项（零脚本式硬性流程）
   └── MCP Server / CLI (runtime/beamweft.py, stdio JSON-RPC & 完整对称 CLI)
-        ├── 确定性物理引擎（64 项注册求解器 + ABCD 腔/单程/环形腔 + 1D/2D 扫参 + 离线材料库 + SystemChain 全链路）
+        ├── 确定性物理引擎（65 项注册求解器 + ABCD 腔/单程/环形腔 + 1D/2D 扫参 + 离线材料库 + SystemChain 全链路）
         ├── 内置光学可视化模块 (runtime/visualizer.py, 纯 Python + NumPy + Pillow, 零 Matplotlib 依赖)
         └── 产物导出器 (result.json / SVG & PNG 图件 / project.beamweft)
 ```
 
 ---
 
-## 13 项工具清单（MCP 与 CLI 完整对称）
+## 12 项工具清单（MCP 与 CLI 完整对称）
 
 | MCP 工具 | CLI 等价命令 | 功能与自动可视化产物 |
 |---|---|---|
 | `beamweft_capabilities` | `capabilities [--schema]` | 查看工具箱与引擎版本、工具清单、物理单位（`mm`、`nm`、`W`、`J`、`deg`） |
-| `beamweft_catalog` | `catalog [--category C] [--query Q]` | 浏览或按分类/关键词检索全部 **64 项确定性物理求解器** |
+| `beamweft_catalog` | `catalog [--category C] [--query Q]` | 浏览或按分类/关键词检索全部 **65 项确定性物理求解器** |
 | `beamweft_schema` | `schema <target>` | 按需拉取任意求解器或 `optical_project` / `optical_scan_1d` / `optical_scan_2d` / `system_chain` 的精确 JSON Schema |
 | `beamweft_materials` | `materials [name] [--wavelength NM]` | 列出内置 Sellmeier/Cauchy 色散材料，或计算指定波长下的复折射率 `n`/`k`、有效波段与文献出处 |
 | `beamweft_run` | `run <model.json\|-> [--output DIR]` | 求解单程 / 驻波腔 / 环形腔工程（支持入射路径、观察面、端口网络）；自动导出 `layout.svg`、`profile.svg`、`overview.png`（可选 `matplotlib`）与 `project.beamweft` |
 | `beamweft_scan` | `scan <scan.json\|-> [--mode 1d\|2d]` | 1D 或 2D 近轴参数扫参；自动导出 `scan.svg`（1D 稳定区 `\|m\|<1` + 光斑双子图，或 2D T&S 稳定窗口热图） |
-| `beamweft_study` | `study <method> <inputs.json\|-> [--file K=P]` | 直调全部 64 项确定性物理求解器；自动导出 `chart.svg`（1D 曲线）、`intensity.svg` / `intensity.png`（二维光场热图）与 `project.beamweft` |
+| `beamweft_study` | `study <method> <inputs.json\|-> [--file K=P]` | 直调全部 65 项确定性物理求解器；自动导出 `chart.svg`（1D 曲线）、`intensity.svg` / `intensity.png`（二维光场热图）与 `project.beamweft` |
 | `beamweft_chain` | `chain <graph.json\|-> [--output DIR]` | 执行多段全链路 `SystemChain`（`LayoutNode` + `StudyNode` + `ChainEdge` + `PhysicalLink` + 2D 空间快照）；自动导出 `chain_layout.svg`、`chain_profile.svg`、`receiver-*.svg`/`.png` 与 `project.beamweft` |
 | `beamweft_render` | `render <dir\|json> [--kind K] [--theme light\|dark]` | 对任意已保存的运行目录或 JSON 产物重新渲染出版级 SVG/PNG（含 `overview` 综合总图），支持切换 `light`（论文/报告）与 `dark`（工作台/PPT）双主题及自定义标题 |
 | `beamweft_example` | `example [--output DIR]` | 运行内置高斯薄透镜基准校验并导出示例图件 |
 | `beamweft_inspect_package` | `--inspect-package FILE.beamweft [--extract-to DIR]` | 读取桌面端或工具箱保存的 `.beamweft` 工程修订、整机链、研究与附件 |
-| `beamweft_license_status` | `license status` | 查看版本状态（Apache-2.0 开源版默认已解锁全部求解器，无需激活） |
-| `beamweft_license_activate` | `--activate FILE.beamlicense` | 历史兼容接口（开源版无需调用） |
+| `beamweft_matrix` | `matrix <spec.json> [--output DIR]` | 一维或二维批量扫参，导出数值矩阵、Markdown 表格与可用曲线图。 |
 
 ---
 
@@ -68,7 +67,7 @@
 
 ---
 
-## 覆盖的 64 项确定性物理求解器
+## 覆盖的 65 项确定性物理求解器
 
 | 领域 | 代表能力 |
 |---|---|
@@ -84,7 +83,7 @@
 
 ## Windows 一键安装（完全免费，无需激活）
 
-下载 [BeamWeft-Agent.pyz](https://github.com/Tundracally/BeamWeft/releases/download/v1.9.2/BeamWeft-Agent.pyz)（Toolkit 0.3.0，内置 BeamWeft 1.9.2 引擎）。可用[发布校验文件](https://github.com/Tundracally/BeamWeft/releases/download/v1.9.2/SHA256SUMS.txt)核对 SHA-256。请在 [官网工具箱页](https://beamweft.com/skills/beamweft-agent-toolkit/) 选择宿主，或在安装包所在目录执行对应命令。
+下载 [BeamWeft-Agent.pyz](https://github.com/Tundracally/BeamWeft/releases/download/v1.9.9/BeamWeft-Agent.pyz)（Toolkit 0.3.1，内置 BeamWeft 1.9.9 引擎）。可用[发布校验文件](https://github.com/Tundracally/BeamWeft/releases/download/v1.9.9/SHA256SUMS.txt)核对 SHA-256。请在 [官网工具箱页](https://beamweft.com/skills/beamweft-agent-toolkit/) 选择宿主，或在安装包所在目录执行对应命令。
 
 ```powershell
 py -3 .\BeamWeft-Agent.pyz --agent antigravity
@@ -106,7 +105,7 @@ py -3 .\BeamWeft-Agent.pyz --agent antigravity
 需配合 [BeamWeft 主仓库](https://github.com/Tundracally/BeamWeft) 作为共享确定性引擎源码（默认自动查找同级目录 `../workbench` 或通过 `--engine-source` 指定）：
 
 ```powershell
-# 1. 运行全量 13 工具 MCP + 可视化 XML 校验测试
+# 1. 运行全量 12 工具 MCP + 可视化 XML 校验测试
 ..\workbench\backend\.venv\Scripts\python.exe -m unittest -v runtime/test_toolkit.py
 
 # 2. 运行分发与站包安全边界测试
@@ -123,11 +122,11 @@ py -3 build.py release/BeamWeft-Agent.pyz --engine-source ..\workbench --compile
 ```text
 BeamWeft-toolkit/
 ├── runtime/
-│   ├── beamweft.py          # 13 项 MCP 工具 + 完整对称 CLI 入口
+│   ├── beamweft.py          # 12 项 MCP 工具 + 完整对称 CLI 入口
 │   ├── visualizer.py        # 内置出版级光学可视化模块（SVG + PNG，亮/暗双主题）
 │   ├── profile_plot.py      # 兼容导出层
 │   ├── source_checkout.py   # 主引擎源码定位
-│   ├── test_toolkit.py      # 端到端 MCP 协议、64 求解器与可视化自检
+│   ├── test_toolkit.py      # 端到端 MCP 协议、65 求解器与可视化自检
 │   └── requirements.txt     # 最小运行依赖（numpy/scipy/pydantic/sqlalchemy/pillow/mcp/cryptography）
 ├── skills/beamweft/
 │   ├── SKILL.md             # 面向任意宿主 Agent 的零束缚技能说明
@@ -139,6 +138,6 @@ BeamWeft-toolkit/
 ├── distribute.py            # 分发清单与网站包生成器
 ├── install-agent.ps1        # Windows 引导安装脚本
 ├── LICENSE / NOTICE         # Apache-2.0 开源协议
-├── VERSION                  # 当前版本：0.3.0
+├── VERSION                  # 当前版本：0.3.1
 └── README.md
 ```

@@ -9,7 +9,7 @@
 | 文件 | 作用 |
 |---|---|
 | `tasks.json` | 8 道题：用户原话、答案键名与单位、容差、调用预算 |
-| `build_reference.py` | 用 BeamWeft 计算标准答案，并与独立实现交叉核对；核对不通过会直接终止，不会写出错误答案 |
+| `build_reference.py` | 用 BeamWeft 计算回归参考值，部分量另做核对。T1 和 T7 共用求解器的热焦距，不能据此独立验证热模型。 |
 | `reference.json` | 生成的标准答案（含计算依据） |
 | `fixtures/` | 考题附件（合成数据，已注明） |
 | `grade.py` | 给一次运行打分，输出 Markdown 成绩表 |
@@ -27,7 +27,13 @@
 - **自动代理**：用最轻的子 Agent 模型、只给命令行工具，模拟廉价模型。`grade.py` 从它的对话记录中统计调用次数和胶水脚本。
 - **真机抽查**：在 WorkBuddy + 国产廉价模型里粘贴 `tasks.json` 中的题目原话，把模型给出的数值填入 `runs/<标签>/<题号>/answer.json`（不填 `meta.json` 时只评答对与否）。
 
-## 重建标准答案
+## 证据与人工复核
+
+数值默认采用题目指定的单位，也可提供 {"value": 5, "unit": "µm"}。矩阵必须保留原有行列结构、顺序和正负号。没有有效答卷、记录缺失或损坏、未观察到 BeamWeft 计算调用时不得计作完全通过。自动统计只能识别已记录的调用，不能证明工具调用确实执行或推理独立。
+
+T6 还需评审者核实 PNG 或 SVG 中的横轴、单位、模拟曲线与实测点，并将核对过的文件字节的 SHA-256 小写十六进制值写入由评审者保管的 JSON 文件，例如 {"T6.figure_path": "<sha256>"}。运行 python grade.py runs/<标签> --reviewed-files <评审文件路径>。缺少复核记录或图片内容已变化时，该项不通过。请勿使用受测模型生成的复核文件。
+
+## 重建回归参考值
 
 ```powershell
 <workbench>\backend\.venv\Scripts\python.exe build_reference.py

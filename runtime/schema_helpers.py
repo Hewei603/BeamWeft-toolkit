@@ -12,6 +12,26 @@ from pydantic import BaseModel, ValidationError
 from pydantic_core import PydanticUndefined
 
 
+def unique_fields(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"Duplicate input field: {key!r}")
+        obj[key] = value
+    return obj
+
+
+def parse_input_json(text):
+    """Reject silently overwritten fields and numbers outside binary64 range."""
+    def number(token):
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError(f"Non-finite input: {token}")
+        return value
+
+    return json.loads(text, object_pairs_hook=unique_fields, parse_float=number, parse_constant=number)
+
+
 # Fields that accept a 0-1 fraction (NOT percentage).
 FRACTION_FIELDS = frozenset({
     "output_transmission",
@@ -337,14 +357,23 @@ _DUAL_BEAM_LAYOUT = {
             "name": "Pump beam",
             "target_uid": "gain",
             "wavelength_nm": 808.0,
-            "tangential": {"radius_mm": 0.3, "wavefront": "waist"},
+            "target_n": 1.82,
+            "shared_index_wavelength_nm": 808.0,
+            "tangential": {"radius_mm": 0.3, "wavefront": "waist", "m2": 1.0},
+            "launch_ray": {},
+            "power_budget": {
+                "wavelength_nm": 808.0,
+                "stages": [{"scope": "host", "element_uid": "gain", "law": {
+                    "mode": "bulk", "entry": {"low": 1.0}, "exit": {"low": 1.0}, "alpha_per_mm": {"low": 0.09},
+                }}],
+            },
             "elements": [
                 {"uid": "p1", "kind": "space", "name": "Pump space", "length_mm": 50.0},
             ],
         }
     ],
     "observation_planes": [
-        {"uid": "entry", "name": "Crystal entry", "position_reference": "fixed_z", "z_mm": 50.0}
+        {"uid": "entry", "name": "Crystal entry", "target_uid": "gain", "depth_mm": 0.0}
     ],
 }
 
@@ -434,7 +463,7 @@ _SAMPLE_COHERENT_FIELD = {
     ],
     "plane": {"plane_uid": "exit", "name": "Exit", "beam_uid": "primary", "z_mm": 50.0},
     "distance_mm": 50.0,
-    "model_notes": ["Minimal paraxial Fresnel example."],
+    "model_notes": [],  # Propagated model limitations only. This synthetic field has no upstream warnings.
 }
 
 _STAGES_UV_EXAMPLE = {
@@ -571,7 +600,7 @@ STUDY_MINIMAL_EXAMPLES: dict[str, dict] = {
     "compare_pulse_surface_load": {
         "waveform": _SAMPLE_WAVEFORM,
         "operating": {
-            "optic": "OC front AR",
+            "optic": "Synthetic OC front AR",
             "profile": "gaussian_1e2",
             "radius_x_mm": 0.5,
             "radius_y_mm": 0.5,
@@ -580,6 +609,14 @@ STUDY_MINIMAL_EXAMPLES: dict[str, dict] = {
             "incidence_deg": 0.0,
             "polarization": "linear",
         },
+        "threshold": {
+            "optic": "Synthetic OC front AR", "profile": "gaussian_1e2",
+            "radius_x_mm": 0.5, "radius_y_mm": 0.5, "repetition_hz": 10000.0,
+            "pulses_per_site": 1000, "incidence_deg": 0.0, "polarization": "linear",
+            "wavelength_nm": 1064.0, "fwhm_ns": [9.0, 11.0], "peak_fluence_j_cm2": 0.1,
+            "source": "Synthetic regression fixture only. Not a measured or rated damage threshold.",
+        },
+        "registration_basis": "Synthetic comparison with matching spots in the incidence plane",
     },
     "compare_section_modes": {"plane_uid": "entry", "second_beam_uid": "pump", "layout": _DUAL_BEAM_LAYOUT},
     "compare_transverse_centers": {
@@ -596,7 +633,7 @@ STUDY_MINIMAL_EXAMPLES: dict[str, dict] = {
             "stack": {
                 "incident": 1.0,
                 "substrate": 1.45,
-                "layers": [{"material": "mgf2", "thickness_nm": 193.0}],
+                "layers": [{"n": 1.38, "thickness_nm": 193.0}],
             },
         }
     },
@@ -654,6 +691,8 @@ STUDY_MINIMAL_EXAMPLES: dict[str, dict] = {
         "z_mm": [-40.0, -20.0, 0.0, 20.0, 40.0],
         "radius_mm": [0.45, 0.28, 0.20, 0.28, 0.45],
         "wavelength_nm": 1064.0,
+        "medium_n": 1.0,
+        "data_source": "Synthetic radii in air",
     },
     "fit_power_curve": {
         "pump_w": [1.0, 2.0, 5.0, 10.0, 15.0, 20.0],
@@ -733,20 +772,20 @@ STUDY_MINIMAL_EXAMPLES: dict[str, dict] = {
             "divergence_half_angle_rad": 0.002,
             "sampled_range_mm": [-40.0, 40.0],
         },
-        "positions_mm": [-20.0, 0.0, 20.0, 50.0],
+        "positions_mm": [-20.0, 0.0, 20.0, 40.0],
     },
     "prepare_crystal_drive": {
         "waveform": _SAMPLE_WAVEFORM,
         "seeds": [{"uid": "seed", "wavelength_nm": 532.0, "power_w": 0.2}],
     },
     "principal_axis_transmission": {"wavelength_nm": 1064.0, "angle_deg": 0.0, "first_transmission": 1.0, "second_transmission": 0.0},
-    "propagate_coherent_field": {"layout": _SIMPLE_SINGLE_PASS_LAYOUT, "plane_uid": "exit", "window_mm": 4.0, "samples": 128},
+    "propagate_coherent_field": {"layout": _SIMPLE_SINGLE_PASS_LAYOUT, "plane_uid": "exit", "window_mm": 4.0, "samples": 256},
     "propagate_paraxial_sections": {
         "input_air": {
             "frame": "air.aligned-forward-ts.v2",
             "wavelength_nm": 1064.0,
-            "tangential": {"radius_mm": 0.5, "wavefront": "waist"},
-            "sagittal": {"radius_mm": 0.5, "wavefront": "waist"},
+            "tangential": {"radius_mm": 0.5, "wavefront": "waist", "m2": 1.0},
+            "sagittal": {"radius_mm": 0.5, "wavefront": "waist", "m2": 1.0},
         },
         "sections": [{"length_mm": 50.0, "next_medium_n": 1.5}, {"length_mm": 10.0, "next_medium_n": 1.0}],
     },
@@ -776,7 +815,11 @@ STUDY_MINIMAL_EXAMPLES: dict[str, dict] = {
             "local_absorbed_fraction": [0.9, 0.9],
         }
     },
-    "radial_heat_balance": {"absorbed_w": [10.0, 20.0], "heat_fraction": [0.24, 0.28]},
+    "radial_heat_balance": {
+        "absorbed_w": [10.0, 20.0], "heat_fraction": [0.24, 0.28], "length_mm": 10.0, "radius_mm": 2.0,
+        "conductivity": 10.0, "zone_edges_mm": [2.0], "relative_density": [1.0],
+        "side_conductance": 2000.0, "basis": "Synthetic cylinder with uniform heating and side cooling",
+    },
     "resolved_crystal_pulse": {
         "waveform": _SAMPLE_TWO_COLOR_WAVEFORM,
         "resolved_model": {
@@ -795,7 +838,7 @@ STUDY_MINIMAL_EXAMPLES: dict[str, dict] = {
         },
         "ports": ["w1", "w2", "sum"],
     },
-    "sample_coherent_intensity_map": {"field": _SAMPLE_COHERENT_FIELD, "window_mm": 4.0, "samples": 128},
+    "sample_coherent_intensity_map": {"field": _SAMPLE_COHERENT_FIELD, "window_mm": 4.0, "samples": 256},
     "sample_phase_space_source": {
         "plane": "fiber_exit",
         "medium_n": 1.0,
@@ -834,7 +877,7 @@ STUDY_MINIMAL_EXAMPLES: dict[str, dict] = {
         "target_output_w": 8.0,
         "pump_min_w": 10.0,
         "pump_max_w": 30.0,
-        "max_evaluations_per_candidate": 3,
+        "max_evaluations_per_candidate": 12,
         "candidates": [
             {"cavity_length_mm": 120.0, "output_radius_mm": 300.0, "output_transmission": 0.15, "pump_radius_mm": 0.4}
         ],

@@ -1,4 +1,4 @@
-"""Validate the full-capability 0.3.0 standalone toolkit via MCP and independent numerical checks."""
+"""Validate the full-capability 0.3.1 standalone toolkit via MCP and independent numerical checks."""
 
 import json
 import math

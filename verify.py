@@ -14,7 +14,31 @@ EXPECTED_TOOLS = {
 }
 
 
+def check_numerical_pins(entry):
+    """Verify the installed distribution versions before trusting a reused environment."""
+    from importlib import metadata
+    from pathlib import Path
+
+    mismatches = []
+    requirements = Path(entry).with_name("requirements.txt")
+    for line in requirements.read_text(encoding="utf-8").splitlines():
+        name, exact, expected = line.partition("#")[0].partition("==")
+        name = name.strip().lower()
+        if not exact or name not in {"numpy", "scipy", "mpmath"}:
+            continue
+        try:
+            actual = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            actual = "missing"
+        if actual != expected.strip():
+            mismatches.append(f"{name} requires {expected.strip()}, found {actual}")
+    if mismatches:
+        raise ValueError("Numerical dependency mismatch. " + ". ".join(mismatches)
+                         + ". Run this installer again to restore the required versions.")
+
+
 async def verify(entry, output):
+    check_numerical_pins(entry)
     server = StdioServerParameters(command=sys.executable, args=[entry, "mcp"])
     async with asyncio.timeout(60):
         async with stdio_client(server) as streams, ClientSession(*streams) as client:

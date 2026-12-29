@@ -55,6 +55,7 @@ def package_files(engine_source=None):
         "skills/beamweft/SKILL.md": HERE / "skills" / "beamweft" / "SKILL.md",
         "skills/beamweft/references/physics-boundaries.md": HERE / "skills" / "beamweft" / "references" / "physics-boundaries.md",
         "LICENSE": checkout / "LICENSE",
+        "NOTICE": HERE / "NOTICE",
     }
     for filename in ("batch_tools.py", "beamweft.py", "profile_plot.py", "schema_helpers.py", "visualizer.py", "requirements.txt"):
         files["runtime/" + filename] = HERE / "runtime" / filename
@@ -77,6 +78,47 @@ def _default_public_key():
     return HERE / "issuer-public.pem"
 
 
+def compiled_requirements(source):
+    """Freeze the build interpreter's numerical pair in the stable-ABI payload only."""
+    import sys
+    from importlib import metadata
+    from packaging.requirements import Requirement
+    from packaging.specifiers import SpecifierSet
+
+    versions = {}
+    lines = source.read_bytes().splitlines(keepends=True)
+    for i, raw in enumerate(lines):
+        text = raw.decode("utf-8").partition("#")[0].strip()
+        if not text:
+            continue
+        req = Requirement(text)
+        name = req.name.lower()
+        if name not in {"numpy", "scipy"}:
+            continue
+        if name in versions or req.marker or req.url or req.extras:
+            raise ValueError(f"Expected one unconditional {name} requirement for native delivery")
+        dist = metadata.distribution(name)
+        version = dist.version
+        if not req.specifier.contains(version, prereleases=False):
+            raise ValueError(f"Build dependency {name}=={version} does not satisfy {req}")
+        supported = dist.metadata.get("Requires-Python")
+        # The installer and Py_LIMITED_API promise CPython 3.11+, independent of the build interpreter.
+        if not supported or not all(SpecifierSet(supported).contains(f"3.{minor}.0")
+                                    for minor in range(11, sys.version_info.minor + 1)):
+            raise ValueError(f"{name}=={version} must support Python 3.11 through the build release")
+        versions[name] = version
+        ending = raw[len(raw.rstrip(b"\r\n")):]
+        lines[i] = f"{name}=={version}".encode("ascii") + ending
+    if versions.keys() != {"numpy", "scipy"}:
+        raise ValueError("Native delivery requires both numpy and scipy")
+    for dependency in metadata.requires("scipy") or ():
+        req = Requirement(dependency)
+        if req.name.lower() == "numpy" and (not req.marker or req.marker.evaluate()):
+            if not req.specifier.contains(versions["numpy"]):
+                raise ValueError(f"Build NumPy {versions['numpy']} does not satisfy SciPy's {req}")
+    return b"".join(lines)
+
+
 def build_archive(output: Path, engine_source=None, public_key=None, *, compile_core=True) -> Path:
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -93,6 +135,10 @@ def build_archive(output: Path, engine_source=None, public_key=None, *, compile_
                             "--public-key", str(key.resolve()), "--output", str(edition)], check=True)
             members["payload/engine/app/license_edition.py"] = edition
         if compile_core:
+            requirement = "payload/runtime/requirements.txt"
+            locked = Path(temp) / "requirements.txt"
+            locked.write_bytes(compiled_requirements(members[requirement]))
+            members[requirement] = locked
             engine = Path(native) / "engine"
             for name, path in members.items():
                 if name.startswith("payload/engine/"):

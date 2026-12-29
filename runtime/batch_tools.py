@@ -4,17 +4,18 @@ from __future__ import annotations
 import copy
 import html
 import io
-import json
 import math
 from pathlib import Path
 import re
-from typing import Any, Literal
+from tempfile import TemporaryDirectory
+from typing import Any
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from app.physics.measurement_data import read_named_csv_columns
-from schema_helpers import check_unit_warnings, format_validation_error, minimal_example_for, suggest_close_names
+from app.physics import measurement_data
+from app.physics.measurement_data import LENGTH_TO_MM, POWER_SCALE, read_named_csv_columns
+from schema_helpers import parse_input_json, check_unit_warnings, format_validation_error, minimal_example_for, suggest_close_names
 
 
 RUN_MANIFEST_FILES = ("result.json", "model.json", "scan.json", "chain.json", "run.json", "matrix.json")
@@ -208,8 +209,16 @@ class StudyMatrixSpec(BaseModel):
 
     @model_validator(mode="after")
     def check_grid_size(self):
+        if self.metrics and len(set(self.metrics)) != len(self.metrics):
+            raise ValueError("Metric paths must be unique.")
+        paths = []
         total = 1
         for ax in self.axes:
+            if not all(part and part.strip() == part for part in ax.field.split(".")):
+                raise ValueError(f"Invalid axis path: {ax.field!r}")
+            if any((ax.field + ".").startswith(p + ".") or (p + ".").startswith(ax.field + ".") for p in paths):
+                raise ValueError("Sweep axes must target distinct, non-overlapping fields.")
+            paths.append(ax.field)
             total *= len(ax.values)
         if total > 200:
             raise ValueError(f"参数矩阵总点数 ({total}) 超过上限 200，请缩减网格密度。")
@@ -296,6 +305,15 @@ _PALETTE_LIGHT = ["#1d4ed8", "#dc2626", "#059669", "#d97706", "#7c3aed", "#0891b
 _PALETTE_DARK = ["#60a5fa", "#f87171", "#34d399", "#fbbf24", "#c084fc", "#22d3ee", "#f472b6", "#818cf8"]
 
 
+def _line_points(item):
+    # A failed or absent reading breaks the curve, even if both neighbors are valid.
+    for x, y in zip(item["x"], item["y"]):
+        if all(isinstance(v, (int, float)) and math.isfinite(v) for v in (x, y)):
+            yield x, y
+        else:
+            yield math.nan, math.nan
+
+
 def _render_matplotlib_lines(
     *,
     series: list[dict],
@@ -327,9 +345,7 @@ def _render_matplotlib_lines(
     ax.set_facecolor(bg)
 
     for idx, item in enumerate(series):
-        xs = item["x"]
-        ys = item["y"]
-        pts = [(x, y) for x, y in zip(xs, ys) if isinstance(x, (int, float)) and isinstance(y, (int, float)) and math.isfinite(x) and math.isfinite(y)]
+        pts = list(_line_points(item))
         if not pts:
             continue
         px, py = zip(*pts)
@@ -422,10 +438,7 @@ def _render_matplotlib_multi_panel(
         ax = flat_axes[idx]
         ax.set_facecolor(bg)
         for s_idx, item in enumerate(panel["series"]):
-            pts = [
-                (x, y) for x, y in zip(item["x"], item["y"])
-                if isinstance(x, (int, float)) and isinstance(y, (int, float)) and math.isfinite(x) and math.isfinite(y)
-            ]
+            pts = list(_line_points(item))
             if not pts:
                 continue
             px, py = zip(*pts)
@@ -466,31 +479,48 @@ def _fallback_svg_lines(series, scatter, x_label, y_label, title, stats_lines, t
     for s in series:
         for x, y in zip(s["x"], s["y"]):
             if isinstance(x, (int, float)) and isinstance(y, (int, float)) and math.isfinite(x) and math.isfinite(y):
-                all_x.append(float(x)); all_y.append(float(y))
+                all_x.append(float(x))
+                all_y.append(float(y))
     if scatter:
         for x, y in zip(scatter["x"], scatter["y"]):
             if isinstance(x, (int, float)) and isinstance(y, (int, float)) and math.isfinite(x) and math.isfinite(y):
-                all_x.append(float(x)); all_y.append(float(y))
+                all_x.append(float(x))
+                all_y.append(float(y))
     if not all_x:
         return None
     xmin, xmax = min(all_x), max(all_x)
     ymin, ymax = min(all_y), max(all_y)
-    if xmax == xmin: xmax += 1.0
-    if ymax == ymin: ymax += 1.0
+    if xmax == xmin:
+        xmax += 1.0
+    if ymax == ymin:
+        ymax += 1.0
     W, H = 760, 460
     ml, mr, mt, mb = 72, 30, 52, 58
     pw, ph = W - ml - mr, H - mt - mb
-    sx = lambda x: ml + (x - xmin) / (xmax - xmin) * pw
-    sy = lambda y: mt + ph - (y - ymin) / (ymax - ymin) * ph
+
+    def sx(x):
+        return ml + (x - xmin) / (xmax - xmin) * pw
+
+    def sy(y):
+        return mt + ph - (y - ymin) / (ymax - ymin) * ph
+
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">',
              f'<rect width="{W}" height="{H}" fill="{bg}"/>',
              f'<text x="{W/2}" y="28" text-anchor="middle" fill="{fg}" font-family="sans-serif" font-size="15" font-weight="bold">{html.escape(title)}</text>',
              f'<rect x="{ml}" y="{mt}" width="{pw}" height="{ph}" fill="none" stroke="{grid}"/>']
     for idx, s in enumerate(series):
-        pts = [(sx(x), sy(y)) for x, y in zip(s["x"], s["y"]) if isinstance(x, (int, float)) and isinstance(y, (int, float)) and math.isfinite(x) and math.isfinite(y)]
-        if pts:
-            col = palette[idx % len(palette)]
-            d = " ".join(f"{'M' if i==0 else 'L'}{px:.1f},{py:.1f}" for i, (px, py) in enumerate(pts))
+        col = palette[idx % len(palette)]
+        path = []
+        move = True
+        for x, y in _line_points(s):
+            if not math.isfinite(x):
+                move = True
+                continue
+            path.append(f"{'M' if move else 'L'}{sx(x):.1f},{sy(y):.1f}")
+            parts.append(f'<circle cx="{sx(x):.1f}" cy="{sy(y):.1f}" r="2.5" fill="{col}"/>')
+            move = False
+        if path:
+            d = " ".join(path)
             parts.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="2.2"/>')
     if scatter:
         for x, y in zip(scatter["x"], scatter["y"]):
@@ -564,7 +594,8 @@ def execute_matrix(
         row = {"coords": overrides}
         point_warnings = check_unit_warnings(payload)
         try:
-            res = study.compute(study.inputs.model_validate(payload))
+            from app.workbench.studies import compute_study
+            res = compute_study(study, _provider, study.inputs.model_validate(payload))
             values = {m: _extract_metric(res, m) for m in metric_paths}
             row["status"] = res.get("status", "completed")
             point_warnings.extend(res.get("warnings") or ())
@@ -577,6 +608,7 @@ def execute_matrix(
                 point_warnings.append("Unavailable metrics: " + ", ".join(missing))
         except Exception as exc:
             row.update(status="error", error=str(exc))
+            point_warnings.append(f"Failed to compute {', '.join(metric_paths)} at {overrides}: {exc}")
             values = {m: None for m in metric_paths}
         if point_warnings:
             row["warnings"] = point_warnings
@@ -656,73 +688,78 @@ def execute_matrix(
 
     root = run_root_fn(output)
     run_id = uuid4().hex
-    dest = root / f"matrix-{spec.method}-{run_id}"
-    dest.mkdir(parents=True, exist_ok=True)
-    artifacts: dict[str, str] = {}
+    destination = root / f"matrix-{spec.method}-{run_id}"
+    with TemporaryDirectory(dir=root, prefix=".beamweft-") as stage:
+        dest = Path(stage) / "run"
+        dest.mkdir()
+        artifacts: dict[str, str] = {}
 
-    if panels:
-        combined = _render_matplotlib_multi_panel(
-            panels=panels, x_label=x_lbl, title=chart_title, theme=theme
-        )
-        if combined:
-            svg_txt, png_bytes = combined
-            (dest / "matrix_chart.svg").write_text(svg_txt, encoding="utf-8")
-            (dest / "matrix_chart.png").write_bytes(png_bytes)
-            artifacts["chart_svg"] = str(dest / "matrix_chart.svg")
-            artifacts["chart_png"] = str(dest / "matrix_chart.png")
-        else:
-            svg_txt = _fallback_svg_lines(panels[0]["series"], None, x_lbl, panels[0]["y_label"], chart_title, None, theme)
-            if svg_txt:
+        if panels:
+            combined = _render_matplotlib_multi_panel(
+                panels=panels, x_label=x_lbl, title=chart_title, theme=theme
+            )
+            if combined:
+                svg_txt, png_bytes = combined
                 (dest / "matrix_chart.svg").write_text(svg_txt, encoding="utf-8")
+                (dest / "matrix_chart.png").write_bytes(png_bytes)
                 artifacts["chart_svg"] = str(dest / "matrix_chart.svg")
+                artifacts["chart_png"] = str(dest / "matrix_chart.png")
+            else:
+                svg_txt = _fallback_svg_lines(panels[0]["series"], None, x_lbl, panels[0]["y_label"], chart_title, None, theme)
+                if svg_txt:
+                    (dest / "matrix_chart.svg").write_text(svg_txt, encoding="utf-8")
+                    artifacts["chart_svg"] = str(dest / "matrix_chart.svg")
 
-        # When 2+ metrics are plotted, also export clean individual per-metric figures.
-        if len(panels) > 1:
-            for idx, panel in enumerate(panels):
-                slug = _slugify(panel["metric"].split(".")[-1])
-                single_title = f"{spec.title or study.title} — {panel['y_label']}"
-                if extrapolated:
-                    single_title += " (includes temperature extrapolation)"
-                single = _render_matplotlib_lines(
-                    series=panel["series"], x_label=x_lbl, y_label=panel["y_label"], title=single_title, theme=theme
-                )
-                if single:
-                    s_svg, s_png = single
-                    f_svg = dest / f"matrix_chart_{idx}_{slug}.svg"
-                    f_png = dest / f"matrix_chart_{idx}_{slug}.png"
-                    f_svg.write_text(s_svg, encoding="utf-8")
-                    f_png.write_bytes(s_png)
-                    artifacts[f"chart_{idx}_svg"] = str(f_svg)
-                    artifacts[f"chart_{idx}_png"] = str(f_png)
+            # When 2+ metrics are plotted, also export clean individual per-metric figures.
+            if len(panels) > 1:
+                for idx, panel in enumerate(panels):
+                    slug = _slugify(panel["metric"].split(".")[-1])
+                    single_title = f"{spec.title or study.title} — {panel['y_label']}"
+                    if extrapolated:
+                        single_title += " (includes temperature extrapolation)"
+                    single = _render_matplotlib_lines(
+                        series=panel["series"], x_label=x_lbl, y_label=panel["y_label"], title=single_title, theme=theme
+                    )
+                    if single:
+                        s_svg, s_png = single
+                        f_svg = dest / f"matrix_chart_{idx}_{slug}.svg"
+                        f_png = dest / f"matrix_chart_{idx}_{slug}.png"
+                        f_svg.write_text(s_svg, encoding="utf-8")
+                        f_png.write_bytes(s_png)
+                        artifacts[f"chart_{idx}_svg"] = str(f_svg)
+                        artifacts[f"chart_{idx}_png"] = str(f_png)
 
-    md_sections = [
-        f"## {metric_labels[m]} (`{m}`)\n\n{tbl}" for m, tbl in markdown_tables.items()
-    ]
-    md_doc = f"# {chart_title}\n\n" + "\n\n".join(md_sections) + "\n"
-    if warnings:
-        md_doc += "\n## Warnings\n\n" + "".join(f"- {message}\n" for message in warnings)
-    (dest / "summary.md").write_text(md_doc, encoding="utf-8")
-    artifacts["summary_md"] = str(dest / "summary.md")
+        md_sections = [
+            f"## {metric_labels[m]} (`{m}`)\n\n{tbl}" for m, tbl in markdown_tables.items()
+        ]
+        md_doc = f"# {chart_title}\n\n" + "\n\n".join(md_sections) + "\n"
+        if warnings:
+            md_doc += "\n## Warnings\n\n" + "".join(f"- {message}\n" for message in warnings)
+        (dest / "summary.md").write_text(md_doc, encoding="utf-8")
+        artifacts["summary_md"] = str(dest / "summary.md")
 
-    completed_count = sum(1 for r in rows_summary if r["status"] in ("completed", "ok", "good"))
-    payload_out = {
-        "run_id": run_id,
-        "toolkit_version": toolkit_version,
-        "engine_version": engine_version,
-        "method": spec.method,
-        "title": chart_title,
-        "status": "completed" if completed_count == len(rows_summary) else ("partial" if any(r["status"] in ("partial", "completed", "ok", "good") for r in rows_summary) else "failed"),
-        "total_points": len(rows_summary),
-        "completed_points": completed_count,
-        "axes": [{"field": ax.field, "label": ax.label or _pretty_metric_label(ax.field), "values": ax.values} for ax in spec.axes],
-        "metrics": metric_paths,
-        "metric_labels": metric_labels,
-        "matrices": matrices,
-        "markdown_tables": markdown_tables,
-        **({"warnings": list(warnings)} if warnings else {}),
-        "artifacts": {**artifacts, "matrix_json": str(dest / "matrix.json")},
-    }
-    save_json_fn({**payload_out, "base_inputs": spec.base_inputs, "rows": rows_summary}, dest / "matrix.json")
+        completed_count = sum(1 for r in rows_summary if r["status"] in ("completed", "ok", "good"))
+        payload_out = {
+            "run_id": run_id,
+            "toolkit_version": toolkit_version,
+            "engine_version": engine_version,
+            "method": spec.method,
+            "title": chart_title,
+            "status": "completed" if completed_count == len(rows_summary) else ("partial" if any(r["status"] in ("partial", "completed", "ok", "good") for r in rows_summary) else "failed"),
+            "total_points": len(rows_summary),
+            "completed_points": completed_count,
+            "axes": [{"field": ax.field, "label": ax.label or _pretty_metric_label(ax.field), "values": ax.values} for ax in spec.axes],
+            "metrics": metric_paths,
+            "metric_labels": metric_labels,
+            "matrices": matrices,
+            "markdown_tables": markdown_tables,
+            **({"warnings": list(warnings)} if warnings else {}),
+            "artifacts": {**artifacts, "matrix_json": str(dest / "matrix.json")},
+        }
+        payload_out["artifacts"] = {key: str(destination / Path(value).name)
+                                    for key, value in payload_out["artifacts"].items()}
+        save_json_fn({**payload_out, "base_inputs": spec.base_inputs, "rows": rows_summary}, dest / "matrix.json")
+        dest.rename(destination)
     return json_clean_fn(payload_out)
 
 
@@ -730,13 +767,34 @@ def execute_matrix(
 # Wave 3.2: Multi-curve simulation vs measured CSV overlay + RMSE / R² / ratio
 # ---------------------------------------------------------------------------
 
-def _extract_xy_from_run(source_path: Path, sim_x: str | None = None, sim_y: str | None = None) -> tuple[list[float], list[float], str, str, str, str]:
-    """Return (xs, ys, label, x_label, y_label, role) from a saved BeamWeft run dir, parent output dir, or result.json."""
+def _overlay_axis(path, values):
+    """Convert each simulated axis to the same units as the measurement reader."""
+    stem, sep, suffix = path.rpartition("_")
+    if not sep:
+        return values, _pretty_metric_label(path), None
+    if suffix in LENGTH_TO_MM:
+        scale, unit = LENGTH_TO_MM[suffix], "mm"
+    elif suffix in POWER_SCALE or suffix in {"w", "mw", "uw", "kw"}:
+        scale, unit = POWER_SCALE[suffix[:-1] + "W"], "W"
+    else:
+        return values, _pretty_metric_label(path), None
+    leaf = stem.split(".")[-1]
+    # Older checkout engines predate automatic diameter ingestion.
+    diameter = getattr(measurement_data, "DIAMETER_HEADER", None)
+    if unit == "mm" and diameter and diameter.search(leaf):
+        scale *= 0.5
+        stem = diameter.sub("radius", leaf)
+    scaled = [v * scale if type(v) in (int, float) else None for v in values]
+    return scaled, _pretty_metric_label(f"{stem}_{unit.lower()}"), unit
+
+
+def _extract_xy_from_run(source_path: Path, sim_x: str | None = None, sim_y: str | None = None):
+    """Return values, title, axis labels and canonical units for one overlay."""
     src = resolve_run_source(source_path)
     res_file = (src / "result.json") if src.is_dir() else src
     if not res_file.is_file():
         raise ValueError(f"Could not find result.json in {src}")
-    data = json.loads(res_file.read_text(encoding="utf-8-sig"))
+    data = parse_input_json(res_file.read_text(encoding="utf-8-sig"))
     method = ((data.get("study_record") or {}).get("name")) or data.get("method") or ""
 
     def extract_series(path_expr: str) -> list[Any]:
@@ -766,44 +824,33 @@ def _extract_xy_from_run(source_path: Path, sim_x: str | None = None, sim_y: str
                     return sub_val
         return []
 
+    if bool(sim_x) != bool(sim_y):
+        raise ValueError("Provide both sim_x and sim_y, or omit both for automatic detection.")
     if sim_x and sim_y:
-        raw_xs = extract_series(sim_x)
-        raw_ys = extract_series(sim_y)
-        paired = [
-            (float(x), float(y)) for x, y in zip(raw_xs, raw_ys)
-            if isinstance(x, (int, float)) and isinstance(y, (int, float)) and math.isfinite(x) and math.isfinite(y)
-        ]
-        xs = [p[0] for p in paired]
-        ys = [p[1] for p in paired]
-        is_caustic = any(tok in f"{sim_x} {sim_y}".lower() for tok in ("z_mm", "radius", "w_um", "w_mm", "caustic"))
-        role = "caustic" if is_caustic else "power"
-        return (
-            xs,
-            ys,
-            f"Model ({method})" if method else src.stem,
-            _pretty_metric_label(sim_x),
-            _pretty_metric_label(sim_y),
-            role,
-        )
+        xs, xl, xu = _overlay_axis(sim_x, extract_series(sim_x))
+        ys, yl, yu = _overlay_axis(sim_y, extract_series(sim_y))
+        return xs, ys, f"Model ({method})" if method else src.stem, xl, yl, (xu, yu)
 
     if isinstance(data.get("rows"), list) and data["rows"] and "pump_w" in data["rows"][0] and "output_w" in data["rows"][0]:
-        xs = [r["pump_w"] for r in data["rows"] if r.get("output_w") is not None]
-        ys = [r["output_w"] for r in data["rows"] if r.get("output_w") is not None]
-        return xs, ys, f"Model ({method or 'thermal cavity'})", "Pump Power (W)", "Output Power (W)", "power"
+        xs = [r.get("pump_w") for r in data["rows"]]
+        ys = [r.get("output_w") for r in data["rows"]]
+        return xs, ys, f"Model ({method or 'thermal cavity'})", "Pump Power (W)", "Output Power (W)", ("W", "W")
     if isinstance(data.get("power_curve"), dict):
         pc = data["power_curve"]
-        return list(pc["pump_w"]), list(pc["output_w"]), "Model (CW saturated)", "Pump Power (W)", "Output Power (W)", "power"
+        return list(pc["pump_w"]), list(pc["output_w"]), "Model (CW saturated)", "Pump Power (W)", "Output Power (W)", ("W", "W")
     if isinstance(data.get("data"), dict) and "pump_w" in data["data"] and "output_w" in data["data"]:
         d = data["data"]
         if "fit_pump_w" in d and "fit_output_w" in d:
-            return list(d["fit_pump_w"]), list(d["fit_output_w"]), "Fitted Power Curve", "Pump Power (W)", "Output Power (W)", "power"
-        return list(d["pump_w"]), list(d["output_w"]), "Power Curve", "Pump Power (W)", "Output Power (W)", "power"
+            return list(d["fit_pump_w"]), list(d["fit_output_w"]), "Fitted Power Curve", "Pump Power (W)", "Output Power (W)", ("W", "W")
+        return list(d["pump_w"]), list(d["output_w"]), "Power Curve", "Pump Power (W)", "Output Power (W)", ("W", "W")
     if isinstance(data.get("data"), dict) and "curve_z_mm" in data["data"] and "curve_radius_mm" in data["data"]:
         d = data["data"]
-        return list(d["curve_z_mm"]), list(d["curve_radius_mm"]), "Fitted Caustic", "z (mm)", "Radius (mm)", "caustic"
-    if isinstance(data.get("profile"), dict) and "z_mm" in data["profile"] and "w_um" in data["profile"]:
+        return list(d["curve_z_mm"]), list(d["curve_radius_mm"]), "Fitted Caustic", "z (mm)", "Radius (mm)", ("mm", "mm")
+    if isinstance(data.get("profile"), dict) and "z_mm" in data["profile"] and ("w_um" in data["profile"] or "w_mm" in data["profile"]):
         p = data["profile"]
-        return list(p["z_mm"]), list(p["w_um"]), "Pump Profile", "z (mm)", "Radius (µm)", "caustic"
+        key = "w_mm" if "w_mm" in p else "w_um"
+        ys, _, _ = _overlay_axis(key, p[key])
+        return list(p["z_mm"]), ys, "Pump Profile", "z (mm)", "Radius (mm)", ("mm", "mm")
     raise ValueError(
         f"Cannot auto-detect x/y curve from {res_file} (method={method!r}). Pass sim_x and sim_y explicitly (e.g. sim_x='pump_w', sim_y='output_w')."
     )
@@ -815,7 +862,10 @@ def _interp_y(xs: list[float], ys: list[float], target_x: float) -> float:
     if not pairs:
         raise ValueError("Simulation curve has no finite points.")
     for x, y in pairs:
-        if math.isclose(x, target_x, rel_tol=1e-9, abs_tol=1e-9):
+        if x == target_x:
+            return y
+    for x, y in (pairs[0], pairs[-1]):
+        if abs(x - target_x) <= 4 * max(math.ulp(x), math.ulp(target_x)):
             return y
     if target_x < pairs[0][0] or target_x > pairs[-1][0]:
         raise ValueError(
@@ -849,11 +899,24 @@ def render_overlay_figure(
     src_path = resolve_run_source(source)
     all_sources = [src_path, *(resolve_run_source(p) for p in (extra_sources or ()))]
     series = []
-    x_label, y_label, role = "x", "y", "power"
     for idx, sp in enumerate(all_sources):
-        xs, ys, auto_lbl, xl, yl, r = _extract_xy_from_run(sp, sim_x=sim_x, sim_y=sim_y)
+        xs, ys, auto_lbl, xl, yl, units = _extract_xy_from_run(sp, sim_x=sim_x, sim_y=sim_y)
+        if not xs or len(xs) != len(ys):
+            raise ValueError(f"Expected non-empty paired simulation arrays in {sp}, got {len(xs)} x and {len(ys)} y.")
         if idx == 0:
-            x_label, y_label, role = xl, yl, r
+            x_label, y_label, axes = xl, yl, units
+        elif units != axes:
+            raise ValueError(f"Cannot overlay incompatible axes {axes} and {units} in {sp}.")
+        if measured_csv is not None and idx == 0:
+            if None in axes:
+                raise ValueError("Measured overlays require simulation paths with power or length units (e.g. pump_w, w_um).")
+            samples = {}
+            for x, y in zip(xs, ys):
+                if not all(type(v) in (int, float) and math.isfinite(v) for v in (x, y)):
+                    raise ValueError("Incomplete simulation curve: cannot interpolate across missing or non-finite samples.")
+                if x in samples and samples[x] != y:
+                    raise ValueError(f"Conflicting simulation values at x={x}. Select a single sweep branch.")
+                samples[x] = y
         lbl = labels[idx] if (labels and idx < len(labels) and labels[idx]) else auto_lbl
         series.append({"label": lbl, "x": xs, "y": ys})
 
@@ -865,17 +928,27 @@ def render_overlay_figure(
         csv_path = Path(measured_csv).expanduser().resolve()
         if not csv_path.is_file():
             raise ValueError(f"Measured CSV file not found: {csv_path}")
-        kind = "power" if role == "power" else "length"
+        role = "caustic" if axes[1] == "mm" else "power"
+        if axes[0] != axes[1] and not (x_column and y_column):
+            raise ValueError("Mixed-axis overlays require explicit x_column and y_column.")
         mx, my, csv_meta = read_named_csv_columns(
             csv_path,
             x_column=x_column,
             y_column=y_column,
             x_unit=x_unit,
             y_unit=y_unit,
-            x_kind=kind,
-            y_kind=kind,
+            x_kind="power" if axes[0] == "W" else "length",
+            y_kind="power" if axes[1] == "W" else "length",
             role=role,
         )
+        # The shared CSV reader normalizes dependent caustic widths only.
+        # Mirror the simulation's diameter -> radius convention on x as well.
+        if axes[0] == "mm" and measurement_data.DIAMETER_HEADER.search(csv_meta["x_column"]):
+            mx = [x / 2 for x in mx]
+            csv_meta["x_scale_to_canonical"] /= 2
+            csv_meta["x_width_kind"] = "diameter (divided by 2 to radius)"
+        if role == "caustic" and "width_kind" not in csv_meta:
+            raise ValueError("This engine cannot distinguish diameter from radius in CSV overlays. Update the engine.")
         scatter = {"label": f"Measured ({csv_path.name})", "x": mx, "y": my}
         primary = series[0]
         points = []
@@ -904,6 +977,8 @@ def render_overlay_figure(
         r_squared = (1.0 - sum(sq_errs) / ss_tot) if ss_tot > 0 else None
         mean_ratio = (sum(ratios) / len(ratios)) if ratios else None
         comparison = {
+            "x_unit": axes[0],
+            "y_unit": axes[1],
             "n_points": len(points),
             "rmse": rmse,
             "mae": mae,
@@ -912,7 +987,7 @@ def render_overlay_figure(
             "mean_ratio": mean_ratio,
             "points": points,
         }
-        unit_tag = " W" if role == "power" else " mm"
+        unit_tag = f" {axes[1]}"
         stats_lines = [f"N = {len(points)} pts", f"RMSE = {rmse:.4g}{unit_tag}"]
         if r_squared is not None:
             stats_lines.append(f"R² = {r_squared:.5f}")
@@ -952,4 +1027,6 @@ def render_overlay_figure(
         out["comparison"] = comparison
     if csv_meta is not None:
         out["csv_ingestion"] = csv_meta
+        if csv_meta.get("warnings"):
+            out["warnings"] = csv_meta["warnings"]
     return out

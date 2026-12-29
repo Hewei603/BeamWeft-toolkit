@@ -1,5 +1,6 @@
 # Private dependencies of the standalone toolkit (Python 3.11+).
 numpy>=1.26,<3
+mpmath==1.3.0
 scipy>=1.11,<2
 pydantic>=2.12,<3
 pydantic-settings>=2.6,<3
